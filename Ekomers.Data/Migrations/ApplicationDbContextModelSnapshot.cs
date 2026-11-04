@@ -14537,6 +14537,38 @@ namespace Ekomers.Data.Migrations
                 {
                     b.Navigation("Items");
                 });
+            modelBuilder.Entity("Ekomers.Models.Entity.Purchasing.PurQuotationApprovalEmail", b =>
+                {
+                    b.Property<int>("ID").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ID"));
+                    b.Property<string>("Body").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<Guid?>("ClaimToken").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<int>("FailedAttempts").HasColumnType("int");
+                    b.Property<DateTime?>("NextAttemptAtUtc").HasColumnType("datetime2");
+                    b.Property<int?>("PurchaseRequestId").HasColumnType("int");
+                    b.Property<int?>("QuotationId").HasColumnType("int");
+                    b.Property<string>("Recipient").IsRequired().HasMaxLength(254).HasColumnType("nvarchar(254)");
+                    b.Property<DateTime?>("SentAtUtc").HasColumnType("datetime2");
+                    b.Property<string>("Subject").IsRequired().HasMaxLength(250).HasColumnType("nvarchar(250)");
+
+                    b.HasKey("ID");
+                    b.HasIndex("NextAttemptAtUtc", "ID");
+                    b.ToTable("PurQuotationApprovalEmail", (string)null);
+                });
+
+            modelBuilder.Entity("Ekomers.Models.Entity.Purchasing.PurQuotationApprovalEmailSettings", b =>
+                {
+                    b.Property<int>("ID").HasColumnType("int");
+                    b.Property<bool>("IsEnabled").HasColumnType("bit");
+                    b.Property<string>("Recipients").IsRequired().HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+
+                    b.HasKey("ID");
+                    b.ToTable("PurQuotationApprovalEmailSettings", (string)null);
+                    b.HasData(new { ID = 1, IsEnabled = false, Recipients = "" },
+                        new { ID = 2, IsEnabled = false, Recipients = "" });
+                });
+
 #pragma warning restore 612, 618
         }
     }

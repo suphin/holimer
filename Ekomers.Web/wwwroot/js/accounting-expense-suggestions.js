@@ -37,9 +37,25 @@
         rows.forEach(function (row) { if (row.style.display !== 'none' && group(row).value) box(row).checked = all.checked; });
         sync();
     });
+    var jq = window.jQuery;
+    var hasSelect2 = jq && jq.fn.select2;
     rows.forEach(function (row) {
         box(row).addEventListener('change', sync);
-        group(row).addEventListener('change', sync);
+        var select = group(row);
+        if (hasSelect2) {
+            jq(select).select2({
+                width: '100%',
+                placeholder: 'Grup seçiniz',
+                allowClear: true,
+                minimumResultsForSearch: 0,
+                matcher: function (params, option) {
+                    var term = normalized(params.term || '').trim();
+                    return !term || normalized(option.text || '').includes(term) ? option : null;
+                }
+            }).on('change', sync);
+        } else {
+            select.addEventListener('change', sync);
+        }
     });
     form.addEventListener('submit', function (event) {
         var selected = rows.filter(function (row) { return box(row).checked; });

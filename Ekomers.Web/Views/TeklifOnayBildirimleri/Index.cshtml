@@ -1,0 +1,66 @@
+@model Ekomers.Web.Controllers.QuotationApprovalEmailSettingsForm
+@{
+    ViewData["Title"] = Model.RequestSubmission ? "Talep Onaya Gönderim Bildirimleri" : "Teklif Onayı E-posta Bildirimleri";
+    var backAction = Model.RequestSubmission ? "OnayBekleyenler" : "TeklifOnaylari";
+    var detailAction = Model.RequestSubmission ? "TalepDetay" : "TeklifDetay";
+}
+<div class="card card-custom mb-6">
+    <div class="card-header">
+        <div class="card-title"><h3 class="card-label">@ViewData["Title"]</h3></div>
+        <div class="card-toolbar">
+            <a asp-controller="SatinalmaYonetimi" asp-action="@backAction" class="btn btn-light">Onay Listesine Dön</a>
+        </div>
+    </div>
+    <form asp-action="Kaydet" method="post">
+        <input asp-for="RequestSubmission" type="hidden" />
+        <div class="card-body">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <div class="form-group">
+                <label class="checkbox">
+                    <input asp-for="IsEnabled" />
+                    <span></span>
+                    Bildirimleri etkinleştir
+                </label>
+                <small class="form-text text-muted">@(Model.RequestSubmission ? "Bir satınalma talebi onaya gönderildiğinde alıcılara e-posta gönderilir." : "Bir teklif satırı onaylanıp siparişe aktarıldığında alıcılara e-posta gönderilir.") Bildirimler kapalıyken kuyruktaki gönderimler duraklar.</small>
+            </div>
+            <div class="form-group mb-0">
+                <label asp-for="Recipients">Alıcı adresleri</label>
+                <textarea asp-for="Recipients" rows="5" maxlength="4000" class="form-control" spellcheck="false"></textarea>
+                <span asp-validation-for="Recipients" class="text-danger"></span>
+                <small class="form-text text-muted">Her satıra bir adres yazın. Adres değişiklikleri sonraki bildirimlerde geçerlidir.</small>
+            </div>
+        </div>
+        <div class="card-footer text-right"><button type="submit" class="btn btn-primary">Ayarları Kaydet</button></div>
+    </form>
+</div>
+<div class="card card-custom">
+    <div class="card-header">
+        <div class="card-title"><h3 class="card-label">Son Bildirimler</h3></div>
+    </div>
+    <div class="card-body">
+        @if (Model.RecentEmails.Count == 0)
+        {
+            <p class="text-muted mb-0">Henüz bildirim kaydı yok.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-head-custom">
+                    <thead><tr><th>@(Model.RequestSubmission ? "Talep" : "Teklif")</th><th>Alıcı</th><th>Kuyruğa Alınma (UTC)</th><th>Durum</th><th>Başarısız Deneme</th></tr></thead>
+                    <tbody>
+                    @foreach (var email in Model.RecentEmails)
+                    {
+                        <tr>
+                            <td><a asp-controller="SatinalmaYonetimi" asp-action="@detailAction" asp-route-id="@email.DocumentId">#@email.DocumentId</a></td>
+                            <td>@email.Recipient</td>
+                            <td>@email.CreatedAtUtc.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td>@email.Status</td>
+                            <td>@email.FailedAttempts</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

@@ -907,7 +907,7 @@ public sealed partial class UretimYonetimiController : Controller
         model.Requirements=await(from requirement in _context.PrdProductionPlanRequirements.AsNoTracking() join material in _context.PrdMaterials.AsNoTracking() on requirement.MaterialId equals material.ID join unit in _context.PrdUnits.AsNoTracking() on requirement.UnitId equals unit.ID where requirement.ProductionPlanHeaderId==id&&requirement.IsDelete!=true orderby material.Type,material.Code select new ProductionRequirementLineVM{MaterialId=material.ID,Code=material.Code,Name=material.Name,Type=material.Type,UnitId=unit.ID,Unit=unit.Name,TheoreticalQuantity=requirement.TheoreticalQuantity,PlannedWasteQuantity=requirement.PlannedWasteQuantity,RequiredQuantity=requirement.TotalRequiredQuantity,PhysicalStockQuantity=requirement.PhysicalStockQuantity,ReservedQuantity=requirement.ReservedQuantity,AvailableStockQuantity=requirement.AvailableStockQuantity}).ToListAsync(ct);
         model.CurrentRequirements=model.Requirements.Select(CopyRequirementForLiveStock).ToList();
         var warehouseIds=await _context.PrdWarehouses.AsNoTracking().Where(x=>x.IsDelete!=true&&x.IsActive!=false&&(x.Type==PrdWarehouseType.Main||x.Type==PrdWarehouseType.Production)).Select(x=>x.ID).ToListAsync(ct);
-        await ApplyCurrentStockAsync(model.CurrentRequirements,warehouseIds,ct);model.CurrentStockCalculationDate=DateTime.Now;
+        await ApplyCurrentStockAsync(model.CurrentRequirements,warehouseIds,ct,displayWarnings:true);model.CurrentStockCalculationDate=DateTime.Now;
         return View(model);
     }
 
@@ -1650,24 +1650,45 @@ public sealed partial class UretimYonetimiController : Controller
 
     private static ProductionRequirementLineVM CopyRequirementForLiveStock(ProductionRequirementLineVM source)=>new(){MaterialId=source.MaterialId,Code=source.Code,Name=source.Name,Type=source.Type,UnitId=source.UnitId,TheoreticalQuantity=source.TheoreticalQuantity,PlannedWasteQuantity=source.PlannedWasteQuantity,RequiredQuantity=source.RequiredQuantity,Unit=source.Unit};
 
-    private async Task ApplyCurrentStockAsync(List<ProductionRequirementLineVM> requirements,IEnumerable<int> selectedWarehouseIds,CancellationToken ct)
+    private async Task ApplyCurrentStockAsync(List<ProductionRequirementLineVM> requirements,IEnumerable<int> selectedWarehouseIds,CancellationToken ct,bool displayWarnings=false)
     {
         if(requirements.Count==0)return;
         var warehouseIds=selectedWarehouseIds.Where(x=>x>0).Distinct().ToList();var materialIds=requirements.Select(x=>x.MaterialId).Distinct().ToList();var unitIds=requirements.Select(x=>x.UnitId).Distinct().ToList();
         if(warehouseIds.Count==0){foreach(var item in requirements){item.PhysicalStockQuantity=0;item.ReservedQuantity=0;item.AvailableStockQuantity=0;}return;}
         var converter=await ProductionStockUnitConverter.LoadAsync(_context,materialIds,ct);
         var balances=new List<ProductionStockLotBalance>();
+        var warnings=new Dictionary<int,List<string>>();
         foreach(var warehouseId in warehouseIds)
             foreach(var balance in await ProductionStockLotReader.LoadAsync(_context,warehouseId,ct,materialIds:materialIds))
             {
                 if(balance.Lot.ExpirationDate is DateTime expiry&&expiry.Year>1900&&expiry.Date<DateTime.Today)continue;
-                CheckFlowLot(balance);balances.Add(balance);
+                try{CheckFlowLot(balance);balances.Add(balance);}
+                catch(InvalidOperationException ex) when(displayWarnings)
+                {
+                    if(!warnings.TryGetValue(balance.Material.ID,out var messages))warnings[balance.Material.ID]=messages=[];
+                    messages.Add(ex.Message);
+                }
             }
         foreach(var item in requirements)
         {
-            item.PhysicalStockQuantity=converter.ConvertQuantity(item.MaterialId,converter.BaseUnitId(item.MaterialId),item.UnitId,balances.Where(x=>x.Material.ID==item.MaterialId).Sum(x=>x.PhysicalQuantity));
-            item.ReservedQuantity=converter.ConvertQuantity(item.MaterialId,converter.BaseUnitId(item.MaterialId),item.UnitId,balances.Where(x=>x.Material.ID==item.MaterialId).Sum(x=>x.ReservedQuantity));
-            item.AvailableStockQuantity=Math.Max(0,item.PhysicalStockQuantity-item.ReservedQuantity);
+            item.StockWarning=null;
+            item.PhysicalStockQuantity=0;item.ReservedQuantity=0;item.AvailableStockQuantity=0;
+            if(warnings.TryGetValue(item.MaterialId,out var messages))
+            {
+                // Never show a partial material balance as if all its lots had been validated.
+                item.StockWarning=string.Join(" ",messages.Distinct());continue;
+            }
+            try
+            {
+                item.PhysicalStockQuantity=converter.ConvertQuantity(item.MaterialId,converter.BaseUnitId(item.MaterialId),item.UnitId,balances.Where(x=>x.Material.ID==item.MaterialId).Sum(x=>x.PhysicalQuantity));
+                item.ReservedQuantity=converter.ConvertQuantity(item.MaterialId,converter.BaseUnitId(item.MaterialId),item.UnitId,balances.Where(x=>x.Material.ID==item.MaterialId).Sum(x=>x.ReservedQuantity));
+                item.AvailableStockQuantity=Math.Max(0,item.PhysicalStockQuantity-item.ReservedQuantity);
+            }
+            catch(Exception ex) when(displayWarnings&&(ex is InvalidOperationException||ex is OverflowException))
+            {
+                item.PhysicalStockQuantity=0;item.ReservedQuantity=0;item.AvailableStockQuantity=0;
+                item.StockWarning=ex is OverflowException?"Dönüştürülmüş stok miktarı desteklenen aralığı aşıyor.":ex.Message;
+            }
         }
     }
 

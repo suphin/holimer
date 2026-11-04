@@ -18,7 +18,7 @@ using System.Net;
 namespace Ekomers.Web.Controllers;
 
 [Authorize(Policy = "SatinalmaGoruntule")]
-public sealed class SatinalmaYonetimiController : Controller
+public sealed partial class SatinalmaYonetimiController : Controller
 {
     private const string DefaultPriceRequestBodyTemplate = """
         <p>Sayın {TEDARIKCI_ADI},</p>
@@ -265,6 +265,7 @@ public sealed class SatinalmaYonetimiController : Controller
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = "SatinalmaTalepOlustur")]
     public async Task<IActionResult> OnayaGonder(int id, CancellationToken ct)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var request = await _context.PurPurchaseRequests.FirstOrDefaultAsync(x => x.ID == id && x.IsDelete != true, ct);
         if (request == null) return NotFound();
         if (!CanSubmitRequest(request)) return Forbid();
@@ -296,7 +297,9 @@ public sealed class SatinalmaYonetimiController : Controller
             line.UpdateUserID = user;
             _context.PurRequestApprovalHistories.Add(CreateHistory(request.ID, line, PurRequestApprovalAction.Submitted, previous, line.Status, 0, null, now, user));
         }
+        await QueueRequestSubmissionEmailsAsync(request, lines, now, ct);
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         TempData["success"] = $"{request.RequestNumber} onaya gönderildi. Satırlar ayrı ayrı değerlendirilebilir.";
         return RedirectToAction(nameof(TalepDetay), new { id });
     }
@@ -1018,7 +1021,9 @@ public sealed class SatinalmaYonetimiController : Controller
         ViewBag.Modul = "YeniSatinalma";
         if (!CanApproveQuotations) return Forbid();
         var model = await BuildQuotationDetailAsync(id, ct);
-        return model == null ? NotFound() : View(model);
+        if (model == null) return NotFound();
+        await ResolveQuotationApprovalNamesAsync(model, ct);
+        return View(model);
     }
 
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = "TeklifKabul")]
@@ -1167,7 +1172,7 @@ public sealed class SatinalmaYonetimiController : Controller
             orderLine.UpdateUserID = CurrentUser;
             await _context.SaveChangesAsync(ct);
             await RecalculatePurchaseOrderTotalsAsync(order.ID, now, CurrentUser, ct);
-
+            await QueueQuotationApprovalEmailsAsync(quotation, order, orderLine, input.Note, now, ct);
         }
         line.ApprovedDate = now; line.ApprovedUserId = CurrentUser; line.ApprovalNote = Clean(input.Note); line.UpdateDate = now; line.UpdateUserID = CurrentUser;
         _context.PurQuotationApprovalHistories.Add(CreateQuotationHistory(quotation.ID, line, input.Decision, previous, line.Status, previousQuantity, input.Note, now, CurrentUser));
@@ -3347,6 +3352,8 @@ public sealed class SatinalmaYonetimiController : Controller
                            {
                                Id = quotation.ID, QuotationNumber = quotation.QuotationNumber, RequestId = request.ID, RequestNumber = request.RequestNumber,
                                SupplierId = supplier.ID, SupplierCode = supplier.Code, SupplierName = supplier.Name,
+                               RequestedBy = request.RequestedUserId, RequestDate = request.RequestDate, RequestNotes = request.Notes,
+                               SubmittedBy = quotation.SubmittedUserId, SubmittedDate = quotation.SubmittedDate,
                                SupplierQuotationNumber = quotation.SupplierQuotationNumber, QuotationDate = quotation.QuotationDate,
                                 ValidUntil = quotation.ValidUntil, CurrencyCode = quotation.CurrencyCode,
                                 ExchangeRate = quotation.ExchangeRate, ExchangeRateDate = quotation.ExchangeRateDate,
@@ -3372,7 +3379,10 @@ public sealed class SatinalmaYonetimiController : Controller
                                  ApprovedQuantity = line.ApprovedQuantity, UnitPrice = line.UnitPrice, DiscountRate = line.DiscountRate,
                                  NetUnitPrice = line.NetUnitPrice, VatRate = line.VatRate, NetTotal = line.NetTotal,
                                  TaxTotal = line.TaxTotal, GrandTotal = line.GrandTotal, DeliveryDate = line.DeliveryDate,
-                                 Status = line.Status, ApprovalNote = line.ApprovalNote, Notes = line.Notes
+                                 Status = line.Status, ApprovalNote = line.ApprovalNote, Notes = line.Notes,
+                                 RequestReason = requestLine.Reason, RequestApprovedBy = requestLine.ApprovedUserId,
+                                 RequestApprovedDate = requestLine.ApprovedDate, RequestApprovalNote = requestLine.ApprovalNote,
+                                 DecidedBy = line.ApprovedUserId, DecisionDate = line.ApprovedDate
                              }).ToListAsync(ct);
         foreach (var line in model.Lines)
         {
@@ -3385,6 +3395,36 @@ public sealed class SatinalmaYonetimiController : Controller
         model.CanSubmit = IsAdmin || (User.HasClaim("Authorize", "SatinalmaTeklifYonet") && CanSubmitQuotation(quotationEntity));
         model.CanApprove = CanApproveQuotations;
         return model;
+    }
+
+    private async Task ResolveQuotationApprovalNamesAsync(SupplierQuotationDetailVM model, CancellationToken ct)
+    {
+        var accounts = model.Lines.SelectMany(line => new[] { line.RequestApprovedBy, line.DecidedBy })
+            .Append(model.RequestedBy).Append(model.SubmittedBy)
+            .Where(account => !string.IsNullOrWhiteSpace(account))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (accounts.Length == 0) return;
+
+        var users = await _context.Users.AsNoTracking()
+            .Where(user => accounts.Contains(user.UserName) || accounts.Contains(user.Id))
+            .Select(user => new { user.Id, user.UserName, user.AdSoyad })
+            .ToListAsync(ct);
+
+        string? DisplayName(string? account)
+        {
+            if (string.IsNullOrWhiteSpace(account)) return null;
+            var user = users.Find(user => string.Equals(user.UserName, account, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(user.Id, account, StringComparison.OrdinalIgnoreCase));
+            return Clean(user?.AdSoyad) ?? user?.UserName ?? account;
+        }
+
+        model.RequestedBy = DisplayName(model.RequestedBy);
+        model.SubmittedBy = DisplayName(model.SubmittedBy);
+        foreach (var line in model.Lines)
+        {
+            line.RequestApprovedBy = DisplayName(line.RequestApprovedBy);
+            line.DecidedBy = DisplayName(line.DecidedBy);
+        }
     }
 
     private async Task RecalculateQuotationTotalsAsync(int quotationId, DateTime now, string user, CancellationToken ct)

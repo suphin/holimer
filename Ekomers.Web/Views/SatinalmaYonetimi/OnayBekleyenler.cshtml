@@ -1,7 +1,13 @@
 @model IReadOnlyList<Ekomers.Models.ViewModels.Purchasing.PurchaseRequestListVM>
 @{ ViewData["Title"] = "Satınalma Talep Onayları"; }
 <div class="card card-custom">
-    <div class="card-header flex-wrap py-3"><div class="card-title"><h3 class="card-label">Onay Bekleyen Talepler<span class="d-block text-muted pt-2 font-size-sm">Talep satırları ve miktarları ayrı ayrı değerlendirilebilir</span></h3></div><div class="card-toolbar"><a asp-action="Talepler" class="btn btn-light-primary">Tüm Talepler</a></div></div>
+    <div class="card-header flex-wrap py-3"><div class="card-title"><h3 class="card-label">Onay Bekleyen Talepler<span class="d-block text-muted pt-2 font-size-sm">Talep satırları ve miktarları ayrı ayrı değerlendirilebilir</span></h3></div><div class="card-toolbar">
+        @if (User.IsInRole("Admin"))
+        {
+            <a asp-controller="TeklifOnayBildirimleri" asp-action="Index" asp-route-requestSubmission="true" class="btn btn-light mr-2">E-posta Bildirim Ayarları</a>
+        }
+        <a asp-action="Talepler" class="btn btn-light-primary">Tüm Talepler</a>
+    </div></div>
     <div class="card-body">
         @if (Model.Count == 0) { <div class="alert alert-light-success mb-0">Onay bekleyen talep bulunmuyor.</div> }
         else

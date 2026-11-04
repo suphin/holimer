@@ -509,7 +509,7 @@ public sealed partial class ProductionStockCountController : Controller
                 .Where(x => lotIds.Contains(x.ID) && x.WarehouseId == warehouse.ID && x.IsDelete != true)
                 .ToDictionaryAsync(x => x.ID, ct);
 
-            var lotBalances = stockMovements
+            var allLotBalances = stockMovements
                 .Where(x => x.StockLotId.HasValue && lots.ContainsKey(x.StockLotId.Value))
                 .GroupBy(x => new { x.MaterialId, StockLotId = x.StockLotId!.Value })
                 .Select(x => new LotBalance(
@@ -517,8 +517,11 @@ public sealed partial class ProductionStockCountController : Controller
                     x.Key.StockLotId,
                     x.Sum(y => y.Direction == PrdStockDirection.In ? y.Quantity : -y.Quantity),
                     x.Sum(y => y.Direction == PrdStockDirection.In ? y.TotalCost : -y.TotalCost)))
-                .Where(x => x.Quantity > 0)
                 .ToList();
+            var invalidLot=allLotBalances.FirstOrDefault(x=>x.Value<0);
+            if(invalidLot!=null)
+                throw new InvalidOperationException($"{materials[invalidLot.MaterialId].Code} / {lots[invalidLot.StockLotId].LotNumber}: Lot maliyet bakiyesi negatif; sayım işlenmedi. Mevcut hareketlerin maliyetlerini kontrol ediniz.");
+            var lotBalances=allLotBalances.Where(x=>x.Quantity>0).ToList();
 
             var lineMovements = new List<PendingMovement>();
             var sequence = 0;
@@ -550,9 +553,13 @@ public sealed partial class ProductionStockCountController : Controller
                     {
                         if (remaining <= 0) break;
                         var quantity = Math.Min(remaining, balance.Quantity);
-                        var unitCost = balance.Value > 0 ? balance.Value / balance.Quantity : fallbackUnitCost;
+                        // A shortage removes this lot's own value, including a legitimate zero balance.
+                        // Taking the entire lot must consume its exact remaining value, without rounding residue.
+                        var totalCost=quantity==balance.Quantity?balance.Value:decimal.Round(quantity/balance.Quantity*balance.Value,6);
+                        var unitCost=decimal.Round(totalCost/quantity,6);
                         var note = $"Sayım eksiği | Sistem: {difference.Current:0.######} | Sayım: {difference.Counted:0.######}";
                         var line = CreateLine(document.ID, ++sequence, difference.Material, lots[balance.StockLotId], quantity, unitCost, note, now, user, source: true);
+                        line.TotalCost=totalCost;
                         lineMovements.Add(new PendingMovement(line, warehouse.ID, balance.StockLotId, PrdStockDirection.Out, PrdStockMovementType.InventoryShortage));
                         remaining -= quantity;
                     }

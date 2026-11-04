@@ -11,5 +11,6 @@ public interface IEmailSenderService
 		string message,
 		byte[]? attachmentContent = null,
 		string? attachmentFileName = null,
-		string? attachmentContentType = null);
+		string? attachmentContentType = null,
+		CancellationToken cancellationToken = default);
 }

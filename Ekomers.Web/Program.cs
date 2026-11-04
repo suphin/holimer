@@ -548,6 +548,11 @@ RecurringJob.AddOrUpdate<LogoBankMovementReportJob>(
 	job => job.ProcessDueSchedulesAsync(),
 	Cron.Minutely);
 
+RecurringJob.AddOrUpdate<QuotationApprovalEmailJob>(
+    "quotation-approval-email-dispatcher",
+    job => job.ProcessDueEmailsAsync(CancellationToken.None),
+    Cron.Minutely);
+
 RecurringJob.AddOrUpdate<ScheduledSqlTaskJob>(
 	"scheduled-sql-task-dispatcher",
 	job => job.ProcessDueTasksAsync(),

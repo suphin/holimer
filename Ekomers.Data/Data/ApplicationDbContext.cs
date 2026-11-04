@@ -250,6 +250,8 @@ namespace Ekomers.Data
 		public DbSet<PurPriceRequestEmail> PurPriceRequestEmails { get; set; }
 		public DbSet<PurPriceRequestEmailLine> PurPriceRequestEmailLines { get; set; }
 		public DbSet<PurQuotationApprovalHistory> PurQuotationApprovalHistories { get; set; }
+		public DbSet<PurQuotationApprovalEmailSettings> PurQuotationApprovalEmailSettings { get; set; }
+		public DbSet<PurQuotationApprovalEmail> PurQuotationApprovalEmails { get; set; }
 		public DbSet<PurPurchaseOrder> PurPurchaseOrders { get; set; }
 		public DbSet<PurPurchaseOrderLine> PurPurchaseOrderLines { get; set; }
 		public DbSet<PurGoodsReceipt> PurGoodsReceipts { get; set; }
@@ -958,6 +960,18 @@ namespace Ekomers.Data
 			modelBuilder.Entity<PurQuotationApprovalHistory>().HasIndex(x => new { x.SupplierQuotationId, x.SupplierQuotationLineId, x.ActionDate });
 			modelBuilder.Entity<PurQuotationApprovalHistory>().Property(x => x.ActionUserId).HasMaxLength(450);
 			modelBuilder.Entity<PurQuotationApprovalHistory>().Property(x => x.Note).HasMaxLength(1000);
+			modelBuilder.Entity<PurQuotationApprovalEmailSettings>(entity =>
+			{
+				entity.ToTable("PurQuotationApprovalEmailSettings");
+				entity.Property(x => x.ID).ValueGeneratedNever();
+				entity.HasData(new PurQuotationApprovalEmailSettings(),
+					new PurQuotationApprovalEmailSettings { ID = Ekomers.Models.Entity.Purchasing.PurQuotationApprovalEmailSettings.RequestSubmissionSettingsId });
+			});
+			modelBuilder.Entity<PurQuotationApprovalEmail>(entity =>
+			{
+				entity.ToTable("PurQuotationApprovalEmail");
+				entity.HasIndex(x => new { x.NextAttemptAtUtc, x.ID });
+			});
 
 			modelBuilder.Entity<PurPurchaseOrder>().HasIndex(x => x.OrderNumber).IsUnique();
 			modelBuilder.Entity<PurPurchaseOrder>().HasIndex(x => x.SourceQuotationId).IsUnique();

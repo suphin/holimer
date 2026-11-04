@@ -1,6 +1,7 @@
 using Ekomers.Data.Services.Profitability;
 using Ekomers.Models.ViewModels.Profitability;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ekomers.Web.Controllers;
@@ -24,11 +25,16 @@ public sealed partial class SatisKarlilikGiderleriController
             var groups = await context.RptAccountingExpenseGroups.AsNoTracking().Where(g => g.IsDelete != true && g.IsActive != false).ToListAsync(ct);
             return View(AccountingExpenseDashboard.Build(summary, groups, filter));
         }
+        catch (SqlException ex) when (AccountingExpenseService.IsLockConflict(ex))
+        {
+            LogExpenseReadConflict(ex, filter.StartDate, filter.EndDate);
+            return View(new AccountingExpenseDashboardVM { Filter = filter, Error = ExpenseReadConflictMessage });
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             HttpContext.RequestServices.GetRequiredService<ILogger<SatisKarlilikGiderleriController>>()
                 .LogError(ex, "Yönetici gider paneli okunamadı; {Start} – {End}", filter.StartDate, filter.EndDate);
-            return View(new AccountingExpenseDashboardVM { Filter = filter, Error = "Muhasebe giderleri okunamadı. Logo bağlantısını ve gider grup tanımlarını kontrol edip tekrar deneyiniz." });
+            return View(new AccountingExpenseDashboardVM { Filter = filter, Error = "Muhasebe giderleri okunamadı. Paneli yeniden getirmeyi deneyiniz." });
         }
     }
 }

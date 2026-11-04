@@ -1,3 +1,9 @@
+## Sayım ekranının geçici kapatılması (31.10.2026)
+
+`ProductionStockCountAvailability.IsEnabled` kapalıdır. Üretim Yönetimi / Stok Tanımları altındaki Depo Sayımı bağlantısı ve belge detayındaki Sayımı Düzelt bağlantısı gösterilmez. Controller filtresi Admin dahil tüm kullanıcılar için bütün sayım action'larını durdurur: Index GET açıklama sayfası (503), diğer istekler JSON hata (409) döndürür. Eski açık sekmelerden ekleme, değiştirme, silme, referans yenileme ve sonuçlandırma da yapılamaz. Taslaklar, tamamlanmış sayımlar ve stok hareketleri değiştirilmez; geçmiş belgeler ProductionInventory üzerinden okunabilir. Diğer stok modülleri kapanmaz. Yeni action'lar da aynı controller filtresine tabidir.
+
+Bu kapatma kodunun canlı sunucuya yayımlanması gerekir; migration gerekmez. Tekrar açma açık bir geliştirme kararıyla yapılmalıdır.
+
 # Kalıcı ve çoklu girişli depo sayımı
 
 Adres `/ProductionStockCount`, menü **Üretim Yönetimi → Depo Sayımı**. Mevcut Admin/Üretim modül yetkisi korunur. Taslaklar kullanıcı kimliği + depo + varsa düzeltilecek sayım belgesi bazında ayrı tutulur; başka kullanıcının taslağı görülemez/değiştirilemez.
@@ -23,6 +29,12 @@ Bu ekran ürün toplamı sayımıdır. Raf/alan stok yeri tanımı veya lot bazl
 - Açık taslakta dönüşüm tanımı değişince **Sistem Stok Referanslarını Yenile** kullanılıp fark kontrol edilmelidir. Referans yenileme sayılan miktarı değiştirmez. Ana birim fiziksel olarak değişmişse (ör. Adet → KG) kayıtlı sayım değerleri otomatik yorumlanmaz; ürünü taslaktan kaldırıp yeniden sayın. Hatalı dönüşümde girişler korunur, sonuçlandırma engellenir. Bu kod değişikliği yeni migration veya geçmiş stoklara SQL güncellemesi gerektirmez.
 
 Test: `dotnet run --project scripts/tests/StockUnitConversions/StockUnitConversions.csproj -p:StaticWebAssetsEnabled=false -p:UseAppHost=false`. Testler rastgele isimli, işlem sonunda silinen LocalDB veritabanını kullanır; canlı stoklara bağlanmaz.
+
+## Sayım eksiği maliyeti ve plan uyarıları
+
+Sayım eksiği her lotun **kendi kalan stok değeriyle** fiyatlanır; sıfır maliyetli lota malzemenin genel ortalama maliyeti yüklenmez. Kısmi çıkışın toplam maliyeti lot değerinden oransal hesaplanıp 6 ondalığa yuvarlanır. Tam lot çıkışında kalan değer eksiksiz tüketilir; yuvarlanmış birim fiyatı miktarla yeniden çarparak maliyet bakiyesi oluşturulmaz. Sayım fazlasının geçmiş maliyetten yedek fiyat bulma davranışı korunur. Eski hareketlerde negatif lot maliyeti varsa yeni sayım işlemi engellenir; hatalı geçmiş kayıtlar otomatik düzeltilmez.
+
+Üretim planı detayında lot/maliyet/birim tutarsızlığı bütün sayfayı kapatmaz. Etkilenen malzemenin güncel stok ve eksik miktar alanları **Hesaplanamadı** olarak, lotu belirten bir uyarı ve stok inceleme bağlantısıyla gösterilir. Aynı malzemenin yalnızca sağlam lotlarını toplayarak eksik bir stok bakiyesi sunulmaz. Diğer malzemeler normal hesaplanır; stok uyarısı varken plan detayından emir oluşturma düğmesi kapalıdır. Operasyonel stok/rezervasyon kontrolleri korunur; uyarı davranışı yalnızca plan detayındaki okumaya özeldir. Kilitli MRP fotoğrafı ve geçmiş stok hareketleri değişmez. Bu düzeltme için yeni migration gerekmez.
 
 ## Tekrar ve eşzamanlılık
 

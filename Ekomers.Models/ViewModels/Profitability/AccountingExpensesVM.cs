@@ -133,6 +133,7 @@ public sealed class AccountingExpenseMovementVM
 
 public sealed class AccountingExpenseSuggestionsVM
 {
+    public string? LoadError { get; set; }
     public AccountingExpenseSummaryVM Summary { get; set; } = new();
     public List<RptAccountingExpenseGroup> Groups { get; set; } = [];
     public List<AccountingExpenseSuggestionRowVM> Rows { get; set; } = [];

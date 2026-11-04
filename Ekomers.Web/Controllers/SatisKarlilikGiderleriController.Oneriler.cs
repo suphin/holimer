@@ -67,6 +67,23 @@ public sealed partial class SatisKarlilikGiderleriController
         var end = endDate ?? DateTime.Today;
         if (!ValidDates(start, end) || end.Date < start.Date) return Error("Geçerli rapor dönemi seçiniz.", default, default);
         ViewBag.Modul = "Rapor";
+        try
+        {
+            return View(await BuildSuggestionsAsync(start, end, page, ct));
+        }
+        catch (SqlException ex) when (AccountingExpenseService.IsLockConflict(ex))
+        {
+            LogExpenseReadConflict(ex, start, end);
+            return View(new AccountingExpenseSuggestionsVM
+            {
+                Summary = new AccountingExpenseSummaryVM { StartDate = start.Date, EndDate = end.Date },
+                LoadError = ExpenseReadConflictMessage
+            });
+        }
+    }
+
+    private async Task<AccountingExpenseSuggestionsVM> BuildSuggestionsAsync(DateTime start, DateTime end, int page, CancellationToken ct)
+    {
         var summary = await expenses.GetSummaryAsync(start, end, ct);
         var groups = await context.RptAccountingExpenseGroups.AsNoTracking().Where(x => x.IsDelete != true && x.IsActive != false).OrderBy(x => x.Name).ToListAsync(ct);
         // Any existing rule, including past/future/inactive rules, stays out of this new-account wizard.
@@ -84,8 +101,8 @@ public sealed partial class SatisKarlilikGiderleriController
                 Category = proposal.Category, SuggestedGroupId = group?.ID, NeedsReview = group == null,
                 Reason = proposal.Reason + (preset != null && group == null ? " Önerilen hazır grup eksik/pasif/uyumsuz; hazır grupları oluşturunuz veya uygun grubu elle seçiniz." : "") };
         }).ToList();
-        return View(new AccountingExpenseSuggestionsVM { Summary = summary, Groups = groups, Rows = rows, Page = page, TotalCandidates = candidates.Count,
-            AlreadyMappedCount = summary.Accounts.Count(x => x.CanMap && mapped.Contains(x.AccountCode)), ProtectedCount = summary.Accounts.Count(x => !x.CanMap) });
+        return new AccountingExpenseSuggestionsVM { Summary = summary, Groups = groups, Rows = rows, Page = page, TotalCandidates = candidates.Count,
+            AlreadyMappedCount = summary.Accounts.Count(x => x.CanMap && mapped.Contains(x.AccountCode)), ProtectedCount = summary.Accounts.Count(x => !x.CanMap) };
     }
 
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = ReportPermissions.MuhasebeGiderleriYonet)]
@@ -100,7 +117,16 @@ public sealed partial class SatisKarlilikGiderleriController
         if (codes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != codes.Count)
             return SuggestionError("Aynı hesap birden fazla satırda gönderilemez.", startDate, endDate, page);
         // Re-read the ERP-derived period scope: hidden fields and browser suggestions are not trusted.
-        var summary = await expenses.GetSummaryAsync(startDate, endDate, ct);
+        AccountingExpenseSummaryVM summary;
+        try
+        {
+            summary = await expenses.GetSummaryAsync(startDate, endDate, ct);
+        }
+        catch (SqlException ex) when (AccountingExpenseService.IsLockConflict(ex))
+        {
+            LogExpenseReadConflict(ex, startDate, endDate);
+            return SuggestionError("Hesaplar doğrulanamadı. " + ExpenseReadConflictMessage, startDate, endDate, page);
+        }
         var actual = summary.Accounts.Where(x => x.CanMap).Select(x => x.AccountCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (codes.Any(x => !actual.Contains(x))) return SuggestionError("Hesaplardan biri seçilen dönemde doğrulanamadı. Önizlemeyi yenileyiniz.", startDate, endDate, page);
         try

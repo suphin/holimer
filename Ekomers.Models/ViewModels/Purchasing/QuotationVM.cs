@@ -111,6 +111,12 @@ public sealed class SupplierQuotationFormLineVM
 
 public sealed class SupplierQuotationDetailVM
 {
+    public string? RequestedBy { get; set; }
+    public DateTime RequestDate { get; set; }
+    public string? RequestNotes { get; set; }
+    public string? SubmittedBy { get; set; }
+    public DateTime? SubmittedDate { get; set; }
+
     public int Id { get; set; }
     public string QuotationNumber { get; set; } = string.Empty;
     public int RequestId { get; set; }
@@ -145,6 +151,13 @@ public sealed class SupplierQuotationDetailVM
 
 public sealed class SupplierQuotationDetailLineVM
 {
+    public string? RequestReason { get; set; }
+    public string? RequestApprovedBy { get; set; }
+    public DateTime? RequestApprovedDate { get; set; }
+    public string? RequestApprovalNote { get; set; }
+    public string? DecidedBy { get; set; }
+    public DateTime? DecisionDate { get; set; }
+
     public int Id { get; set; }
     public int PurchaseRequestLineId { get; set; }
     public int Sequence { get; set; }

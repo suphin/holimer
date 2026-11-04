@@ -47,6 +47,7 @@ public sealed class ProductionPlanDetailVM
     public List<ProductionRequirementLineVM> Requirements { get; set; } = [];
     public DateTime CurrentStockCalculationDate { get; set; }
     public List<ProductionRequirementLineVM> CurrentRequirements { get; set; } = [];
+    public bool HasCurrentStockWarnings => CurrentRequirements.Any(x=>x.StockWarning!=null);
 }
 
 public sealed class ProductionPlanDetailLineVM
@@ -78,6 +79,7 @@ public sealed class ProductionPlanningLineVM
 
 public sealed class ProductionRequirementLineVM
 {
+    public string? StockWarning { get; set; }
     public int MaterialId { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;

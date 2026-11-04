@@ -19,6 +19,13 @@ namespace Ekomers.Web.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed partial class SatisKarlilikGiderleriController(ApplicationDbContext context, LogoContext logoContext, IAccountingExpenseService expenses) : Controller
 {
+    private const string ExpenseReadConflictMessage =
+        "Muhasebe verileri eşzamanlı bir işlem nedeniyle şu anda okunamıyor. Biraz bekleyip yeniden deneyiniz.";
+
+    private void LogExpenseReadConflict(SqlException ex, DateTime start, DateTime end) =>
+        HttpContext.RequestServices.GetRequiredService<ILogger<SatisKarlilikGiderleriController>>()
+            .LogWarning(ex, "Muhasebe gideri okuması yeniden denemelerden sonra tamamlanamadı. Dönem {Start} – {End}", start, end);
+
     [HttpGet]
     public async Task<IActionResult> Index(DateTime? startDate, DateTime? endDate, CancellationToken ct)
     {

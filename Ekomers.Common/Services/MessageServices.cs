@@ -27,7 +27,8 @@ public class EmailSenderService : IEmailSenderService
         string message,
         byte[]? attachmentContent = null,
         string? attachmentFileName = null,
-        string? attachmentContentType = null)
+        string? attachmentContentType = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -56,7 +57,7 @@ public class EmailSenderService : IEmailSenderService
                         : attachmentContentType);
                 mailMessage.Attachments.Add(attachment);
             }
-            await smtpClient.SendMailAsync(mailMessage);
+            await smtpClient.SendMailAsync(mailMessage, cancellationToken);
             return true;
         }
         catch (Exception ex)

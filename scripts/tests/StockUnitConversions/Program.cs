@@ -43,6 +43,8 @@ Reject(()=>Convert(Rule(100)).Quantity(1,2,decimal.MaxValue),"Quantity overflow 
 Reject(()=>Convert(Rule(.000001m)).Quantity(1,2,.000001m),"Subprecision nonzero quantity is not silently dropped");
 var inactive=Rule(100);inactive.IsActive=false;Reject(()=>Convert(inactive).Factor(1,2),"Inactive mappings ignored");
 
+await StockCountClosureTests.Run();
+if(args.Contains("--count-closure-only"))return;
 var database="CodexStockUnitTest_"+Guid.NewGuid().ToString("N");
 var cs=new SqlConnectionStringBuilder{DataSource="(localdb)\\MSSQLLocalDB",InitialCatalog=database,IntegratedSecurity=true,TrustServerCertificate=true}.ConnectionString;
 var created=false;
@@ -149,6 +151,7 @@ try {
     await CheckOriginal();
     await ConsumptionAndTransfer(db,cs,each,box,kg,host.Services);
     await ProductionFlowTests.Run(db,cs,each,box,host.Services,Render);
+    await CountCostAndPlanTests.Run(db,kg,each,host.Services,Render);
     await using var full=new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer(cs).Options);
     Check(!full.Database.HasPendingModelChanges(),"Reservation-unit migration snapshot matches the full model");
 } finally {
@@ -289,7 +292,7 @@ static async Task<string> Render(HttpContext http,string controller,string actio
 sealed class MemoryTempData:ITempDataProvider {public IDictionary<string,object> LoadTempData(HttpContext context)=>new Dictionary<string,object>();public void SaveTempData(HttpContext context,IDictionary<string,object> values){} }
 sealed class StockContext(DbContextOptions<ApplicationDbContext> options):ApplicationDbContext(options) {
     protected override void OnModelCreating(ModelBuilder b) {
-        var keep=new[]{typeof(PrdMaterial),typeof(PrdUnit),typeof(PrdUnitConversion),typeof(PrdWarehouse),typeof(PrdStockLot),typeof(PrdStockMovement),typeof(PrdInventoryDocument),typeof(PrdInventoryDocumentLine),typeof(PrdStockReservation),typeof(PrdWarehouseCountDraft),typeof(PrdWarehouseCountEntry),typeof(UserActivityLog),typeof(PrdProductionOrder),typeof(PrdMaterialRequirement),typeof(PrdWarehouseTask),typeof(PrdWarehouseTaskItem),typeof(PrdWarehouseTaskLot),typeof(PrdProductionMaterialActual),typeof(PrdProductionPlan),typeof(PrdProductionPlanHeader),typeof(PrdRecipeVersion),typeof(PrdProductionResult)};
+        var keep=new[]{typeof(PrdMaterial),typeof(PrdUnit),typeof(PrdUnitConversion),typeof(PrdWarehouse),typeof(PrdStockLot),typeof(PrdStockMovement),typeof(PrdInventoryDocument),typeof(PrdInventoryDocumentLine),typeof(PrdStockReservation),typeof(PrdWarehouseCountDraft),typeof(PrdWarehouseCountEntry),typeof(UserActivityLog),typeof(PrdProductionOrder),typeof(PrdMaterialRequirement),typeof(PrdWarehouseTask),typeof(PrdWarehouseTaskItem),typeof(PrdWarehouseTaskLot),typeof(PrdProductionMaterialActual),typeof(PrdProductionPlan),typeof(PrdProductionPlanHeader),typeof(PrdProductionPlanRequirement),typeof(PrdRecipeVersion),typeof(PrdProductionResult)};
         foreach(var t in b.Model.GetEntityTypes().Select(x=>x.ClrType).Where(t=>!keep.Contains(t)).ToList())b.Ignore(t);
         foreach(var t in keep) {b.Entity(t).HasBaseType((Type?)null);b.Entity(t).ToTable(t.Name);b.Entity(t).HasKey(t==typeof(UserActivityLog)?"Id":"ID");}
         foreach(var property in b.Model.GetEntityTypes().SelectMany(x=>x.GetProperties()).Where(x=>x.ClrType==typeof(decimal)||x.ClrType==typeof(decimal?))) {property.SetPrecision(18);property.SetScale(6);}

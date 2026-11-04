@@ -3,6 +3,7 @@ using Dapper;
 using Ekomers.Models.Entity.Profitability;
 using Ekomers.Models.ViewModels.Profitability;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 
 namespace Ekomers.Data.Services.Profitability;
 
@@ -47,7 +48,10 @@ public sealed class AccountingExpenseService(ApplicationDbContext context, LogoC
         )
         """;
 
-    public async Task<AccountingExpenseSummaryVM> GetSummaryAsync(DateTime startDate, DateTime endDate, CancellationToken ct)
+    public Task<AccountingExpenseSummaryVM> GetSummaryAsync(DateTime startDate, DateTime endDate, CancellationToken ct) =>
+        ReadWithLockRetryAsync(() => ReadSummaryAsync(startDate, endDate, ct), ct);
+
+    private async Task<AccountingExpenseSummaryVM> ReadSummaryAsync(DateTime startDate, DateTime endDate, CancellationToken ct)
     {
         (startDate, endDate) = Dates(startDate, endDate);
         var connection = logoContext.Database.GetDbConnection();
@@ -138,7 +142,10 @@ public sealed class AccountingExpenseService(ApplicationDbContext context, LogoC
         return summary;
     }
 
-    public async Task<AccountingExpenseMovementsVM> GetMovementsAsync(string accountCode, DateTime startDate, DateTime endDate, int page, CancellationToken ct)
+    public Task<AccountingExpenseMovementsVM> GetMovementsAsync(string accountCode, DateTime startDate, DateTime endDate, int page, CancellationToken ct) =>
+        ReadWithLockRetryAsync(() => ReadMovementsAsync(accountCode, startDate, endDate, page, ct), ct);
+
+    private async Task<AccountingExpenseMovementsVM> ReadMovementsAsync(string accountCode, DateTime startDate, DateTime endDate, int page, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(accountCode) || accountCode.Length > 100 || !accountCode.StartsWith('7') || page < 1) throw new ArgumentException("Geçersiz hesap/sayfa.");
         (startDate, endDate) = Dates(startDate, endDate);
@@ -157,6 +164,25 @@ public sealed class AccountingExpenseService(ApplicationDbContext context, LogoC
         }
         finally { if (close) await connection.CloseAsync(); }
         return result;
+    }
+
+    public static bool IsLockConflict(SqlException exception) => exception.Number is 1205 or 1222;
+
+    private static async Task<T> ReadWithLockRetryAsync<T>(Func<Task<T>> read, CancellationToken ct)
+    {
+        const int maxAttempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                return await read();
+            }
+            catch (SqlException ex) when (attempt < maxAttempts && IsLockConflict(ex))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt + Random.Shared.Next(150)), ct);
+            }
+        }
     }
 
     private static (DateTime, DateTime) Dates(DateTime start, DateTime end)

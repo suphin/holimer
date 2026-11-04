@@ -18,6 +18,10 @@
                 <form asp-action="TeklifiOnayaGonder" method="post" class="d-inline" onsubmit="return confirm('Teklif onaya gönderildikten sonra düzenlenemez. Devam edilsin mi?');"><input type="hidden" name="id" value="@Model.Id" /><button class="btn btn-sm btn-primary">Onaya Gönder</button></form>
             }
             @if (Model.CanApprove && Model.Lines.Any(x => x.Status == PurSupplierQuotationLineStatus.PendingApproval)) { <a asp-action="TeklifOnay" asp-route-id="@Model.Id" class="btn btn-sm btn-primary ml-2">Satırları Değerlendir</a> }
+            else if (Model.CanApprove && Model.Lines.Any(x => x.DecisionDate.HasValue || !string.IsNullOrWhiteSpace(x.DecidedBy)))
+            {
+                <a asp-action="TeklifOnay" asp-route-id="@Model.Id" class="btn btn-sm btn-light-primary ml-2">Onay Detayları</a>
+            }
             @if (Model.PurchaseOrderId.HasValue) { <a asp-action="SiparisDetay" asp-route-id="@Model.PurchaseOrderId" class="btn btn-sm btn-light-success ml-2">Siparişi Aç</a> }
             <a asp-action="Teklifler" class="btn btn-sm btn-light ml-2">Listeye Dön</a>
         </div>

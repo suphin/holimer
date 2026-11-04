@@ -1,0 +1,10 @@
+@{ ViewData["Title"] = "Depo Sayımı"; }
+<div class="card card-custom">
+    <div class="card-header"><div class="card-title"><h3 class="card-label">Depo Sayımı Kullanıma Kapalı</h3></div></div>
+    <div class="card-body">
+        <div class="alert alert-warning" role="alert">@Ekomers.Web.Infrastructure.ProductionStockCountAvailability.Message</div>
+        <p>Stok girişleri, sarf ve depolar arası transfer işlemleri kendi ekranlarından takip edilebilir. Geçmiş sayım belgeleri Stok Hareketleri ekranında görüntülenebilir.</p>
+        <a asp-controller="UretimYonetimi" asp-action="Stoklar" class="btn btn-primary mr-2">Üretim Stokları</a>
+        <a asp-controller="ProductionInventory" asp-action="Index" class="btn btn-light-primary">Stok Hareketleri</a>
+    </div>
+</div>
