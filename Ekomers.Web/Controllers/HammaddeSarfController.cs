@@ -147,7 +147,7 @@ public sealed class HammaddeSarfController(ApplicationDbContext context, RawMate
             document.TotalCost = lines.Sum(x => x.TotalCost); document.UpdateDate = now; document.UpdateUserID = Actor;
             Audit(nameof(StoktanDus), document, null);
             await context.SaveChangesAsync(ct); await tx.CommitAsync(ct);
-            TempData["success"] = "Hammaddeler seçilen depo ve lotların stoklarından düşüldü. Üretim emri veya Logo fişi oluşturulmadı.";
+            TempData["success"] = "Malzemeler seçilen depo ve lotların stoklarından düşüldü. Üretim emri veya Logo fişi oluşturulmadı.";
         }
         catch (InvalidOperationException e) { await tx.RollbackAsync(ct); context.ChangeTracker.Clear(); TempData["error"] = e.Message; }
         catch (OverflowException) { await tx.RollbackAsync(ct); context.ChangeTracker.Clear(); TempData["error"] = "Dönüştürülmüş miktar veya maliyet desteklenen aralığı aşıyor; stok düşülmedi."; }

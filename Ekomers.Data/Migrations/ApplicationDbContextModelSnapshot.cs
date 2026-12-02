@@ -6543,6 +6543,10 @@ namespace Ekomers.Data.Migrations
                     b.Property<int>("ScenarioId")
                         .HasColumnType("int");
 
+                    b.Property<decimal?>("SubcontractLaborUnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
                     b.Property<decimal>("TotalCost")
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
@@ -14567,6 +14571,81 @@ namespace Ekomers.Data.Migrations
                     b.ToTable("PurQuotationApprovalEmailSettings", (string)null);
                     b.HasData(new { ID = 1, IsEnabled = false, Recipients = "" },
                         new { ID = 2, IsEnabled = false, Recipients = "" });
+                });
+
+            modelBuilder.Entity("Ekomers.Models.Entity.RptManualProduction", b =>
+                {
+                    b.Property<int>("ID").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ID"));
+                    b.Property<int?>("ActualQuantity").HasColumnType("int");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<string>("CreatedBy").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<bool>("IsArchived").HasColumnType("bit");
+                    b.Property<string>("Notes").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<DateTime>("PlannedDate").HasColumnType("date");
+                    b.Property<int>("PlannedQuantity").HasColumnType("int");
+                    b.Property<DateTime?>("ProducedDate").HasColumnType("date");
+                    b.Property<string>("ProductionName").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("Responsible").HasMaxLength(150).HasColumnType("nvarchar(150)");
+                    b.Property<int>("Status").HasColumnType("int");
+                    b.Property<decimal?>("TotalCostExcludingVat").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<string>("UpdatedBy").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<byte[]>("Version").IsConcurrencyToken().IsRequired().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.Property<int?>("RecipeId").HasColumnType("int");
+                    b.Property<string>("RecipeLabel").HasMaxLength(450).HasColumnType("nvarchar(450)");
+                    b.HasKey("ID");
+                    b.HasIndex("RecipeId");
+                    b.HasIndex("IsArchived", "PlannedDate");
+                    b.ToTable("RptManualProduction");
+                });
+            modelBuilder.Entity("Ekomers.Models.Entity.RptManualProductionHistory", b =>
+                {
+                    b.Property<int>("ID").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ID"));
+                    b.Property<string>("Action").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("AfterJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<string>("BeforeJson").HasColumnType("nvarchar(max)");
+                    b.Property<DateTime>("ChangedAtUtc").HasColumnType("datetime2");
+                    b.Property<string>("ChangedBy").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<int>("ProductionId").HasColumnType("int");
+                    b.HasKey("ID");
+                    b.HasIndex("ProductionId", "ChangedAtUtc");
+                    b.ToTable("RptManualProductionHistory");
+                });
+            modelBuilder.Entity("Ekomers.Models.Entity.RptManualProductionHistory", b =>
+                {
+                    b.HasOne("Ekomers.Models.Entity.RptManualProduction", "Production")
+                        .WithMany().HasForeignKey("ProductionId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Production");
+                });
+
+            modelBuilder.Entity("Ekomers.Models.Entity.RptManualProduction", b =>
+                {
+                    b.HasOne("Ekomers.Models.Entity.Production.PrdRecipe", null)
+                        .WithMany().HasForeignKey("RecipeId").OnDelete(DeleteBehavior.Restrict);
+                });
+            modelBuilder.Entity("Ekomers.Models.Entity.Production.PrdRecipeLaborRate", b =>
+                {
+                    b.Property<int>("ID").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ID"));
+                    b.Property<string>("CreatedBy").HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<DateTime>("EffectiveAt").HasColumnType("datetime2");
+                    b.Property<int>("RecipeId").HasColumnType("int");
+                    b.Property<int>("UnitId").HasColumnType("int");
+                    b.Property<decimal>("UnitCostTry").HasPrecision(18, 6).HasColumnType("decimal(18,6)");
+                    b.HasKey("ID");
+                    b.HasIndex("UnitId");
+                    b.HasIndex("RecipeId", "UnitId", "EffectiveAt");
+                    b.ToTable("PrdRecipeLaborRate", (string)null);
+                });
+
+            modelBuilder.Entity("Ekomers.Models.Entity.Production.PrdRecipeLaborRate", b =>
+                {
+                    b.HasOne("Ekomers.Models.Entity.Production.PrdRecipe", null)
+                        .WithMany().HasForeignKey("RecipeId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Ekomers.Models.Entity.Production.PrdUnit", null)
+                        .WithMany().HasForeignKey("UnitId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
 #pragma warning restore 612, 618

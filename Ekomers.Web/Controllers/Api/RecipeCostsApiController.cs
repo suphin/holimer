@@ -10,7 +10,7 @@ namespace Ekomers.Web.Controllers.Api;
 
 [ApiController]
 [Route("api/v1/recipe-costs")]
-[Authorize(AuthenticationSchemes = ApiTokenDefaults.AuthenticationScheme, Policy = "RecipeCostsApiRead")]
+[Authorize(AuthenticationSchemes = ApiTokenDefaults.AuthenticationScheme, Policy = ApiTokenDefaults.RecipeCostsReadPolicy)]
 [ServiceFilter(typeof(ApiRequestAuditFilter))]
 public sealed class RecipeCostsApiController : ControllerBase
 {
@@ -142,7 +142,8 @@ public sealed class RecipeCostsApiController : ControllerBase
             ProductionUnit = line.ProductionUnit,
             RawMaterialUnitCost = line.RawMaterialUnitCost,
             PackagingUnitCost = line.PackagingUnitCost,
-            RecipeUnitCost = line.RawMaterialUnitCost + line.PackagingUnitCost,
+            SubcontractLaborUnitCost = line.SubcontractLaborUnitCost,
+            RecipeUnitCost = line.RawMaterialUnitCost + line.PackagingUnitCost + (line.SubcontractLaborUnitCost ?? 0m),
             RecipeTotalCost = line.RecipeMaterialCost,
             VariableCostShare = line.VariableCostShare,
             FixedCostShare = line.FixedCostShare,

@@ -1,0 +1,68 @@
+@using Ekomers.Models.ViewModels.Raporlar
+@using Ekomers.Web.Controllers
+@model ManualProductionReportVM
+@{
+    ViewData["Title"] = "Üretim Takip Raporu";
+    var canManage = ReportPermissions.CanAccess(User, ReportPermissions.UretimTakipYonet);
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    var today = ManualProductionEditVM.Today;
+}
+<link rel="stylesheet" href="~/css/manual-production-report.css" asp-append-version="true" />
+<div class="mpr">
+    <div class="card mb-5">
+        <div class="card-header mpr-header"><div><h3 class="mb-2">Üretim Takip Raporu</h3><p class="text-muted mb-0">Ne üretiliyor, ne üretilecek, ne zaman üretilecek?</p></div>
+        @if (canManage) { <a asp-action="Duzenle" class="btn btn-primary">+ Yeni Üretim Kaydı</a> }</div>
+        <div class="card-body">
+            <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+            @if (TempData["success"] is string success) { <div class="alert alert-success" role="status">@success</div> }
+            @if (TempData["error"] is string error) { <div class="alert alert-warning" role="alert">@error</div> }
+            <form method="get" asp-action="Index" class="mpr-filter">
+                <div><label for="Search">Üretim, sorumlu veya açıklama</label><input id="Search" name="Search" value="@Model.Filter.Search" maxlength="200" class="form-control" placeholder="Üretim adı ile arayın" /></div>
+                <div><label for="StartDate">Planlanan başlangıç</label><input id="StartDate" name="StartDate" type="date" value="@Model.Filter.StartDate?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div><label for="EndDate">Planlanan bitiş</label><input id="EndDate" name="EndDate" type="date" value="@Model.Filter.EndDate?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div><label for="Status">Durum</label><select id="Status" name="Status" class="form-control"><option value="">Tüm durumlar</option>
+                @foreach (var status in Enum.GetValues<ManualProductionStatus>()) { <option value="@((int)status)" selected="@(Model.Filter.Status == status)">@UretimTakipRaporuController.StatusLabel(status)</option> }</select></div>
+                <div class="mpr-actions"><button type="submit" class="btn btn-primary">Raporu Getir</button><a asp-action="Index" class="btn btn-light">Temizle</a></div>
+                <div class="mpr-filter-footer"><label><input type="checkbox" name="OverdueOnly" value="true" checked="@Model.Filter.OverdueOnly" /> Yalnızca geciken üretimler</label><button type="submit" asp-action="Excel" class="btn btn-light-primary">Excel'e Aktar</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="mpr-cards mb-5">
+        <div class="card"><div class="card-body"><span>Planlanan adet</span><strong>@Model.PlannedTotal.ToString("N0", tr)</strong></div></div>
+        <div class="card"><div class="card-body"><span>Gerçekleşen adet</span><strong>@Model.ActualTotal.ToString("N0", tr)</strong></div></div>
+        <div class="card"><div class="card-body"><span>Üretimde / Geciken</span><strong>@Model.InProgressCount / @Model.OverdueCount</strong></div></div>
+        <div class="card"><div class="card-body"><span>Girilen maliyet toplamı · KDV hariç</span><strong>@Model.CostTotal.ToString("N2", tr) TL</strong><small>@Model.MissingCostCount kayıtta maliyet girilmedi</small></div></div>
+    </div>
+    <div class="card"><div class="card-body">
+        <p class="text-muted">@Model.Count kayıt · Özetler filtreye uyan tüm kayıtları kapsar. İptal üretimler özet toplamlarına dahil edilmez. Tarih filtresi üretilecek tarihe göre çalışır.</p>
+        <div class="table-responsive"><table class="table mpr-table"><thead><tr><th>Üretilecek Tarih</th><th>Üretimin Adı</th><th class="text-right">Planlanan Adet</th><th>Üretilen Tarih</th><th class="text-right">Gerçekleşen Adet</th><th class="text-right">Toplam Maliyet (KDV Hariç)</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>
+        @foreach (var row in Model.Rows)
+        {
+            var overdue = row.PlannedDate < today && row.Status is ManualProductionStatus.Planned or ManualProductionStatus.InProgress;
+            var statusClass = row.Status == ManualProductionStatus.Completed ? "success" : row.Status == ManualProductionStatus.Cancelled ? "secondary" : "primary";
+            <tr>
+                <td class="text-nowrap">@row.PlannedDate.ToString("dd.MM.yyyy")</td>
+                <td><strong>@row.ProductionName</strong>@if (!string.IsNullOrWhiteSpace(row.RecipeLabel)) { <small>Reçete · @row.RecipeLabel</small> }@if (!string.IsNullOrWhiteSpace(row.Responsible)) { <small>Sorumlu · @row.Responsible</small> }@if (!string.IsNullOrWhiteSpace(row.Notes)) { <div class="mpr-note">@row.Notes</div> }</td>
+                <td class="text-right">@row.PlannedQuantity.ToString("N0", tr)</td>
+                <td class="text-nowrap">@(row.ProducedDate?.ToString("dd.MM.yyyy") ?? "—")</td>
+                <td class="text-right">@(row.ActualQuantity?.ToString("N0", tr) ?? "—")
+                @if (row.ActualQuantity.HasValue) { <small>Fark · @(((row.ActualQuantity.Value > row.PlannedQuantity ? "+" : "") + (row.ActualQuantity.Value - (long)row.PlannedQuantity).ToString("N0", tr)))</small> }</td>
+                <td class="text-right text-nowrap">@(row.TotalCostExcludingVat.HasValue ? row.TotalCostExcludingVat.Value.ToString("N2", tr) + " TL" : "Girilmedi")
+                @if (row.ActualQuantity > 0 && row.TotalCostExcludingVat.HasValue) { <small>@((row.TotalCostExcludingVat.Value / row.ActualQuantity.Value).ToString("N4", tr)) TL / adet</small> }</td>
+                <td><span class="badge badge-light-@statusClass">@UretimTakipRaporuController.StatusLabel(row.Status)</span>@if (overdue) { <small class="text-danger">@((today - row.PlannedDate).Days) gün gecikti</small> }</td>
+                <td><div class="mpr-row-actions">
+                @if (canManage) { <a asp-action="Duzenle" asp-route-id="@row.ID" class="btn btn-sm btn-light-primary">Düzenle</a> }
+                <a asp-action="Gecmis" asp-route-id="@row.ID" class="btn btn-sm btn-light">Geçmiş</a>
+                @if (canManage) { <form method="post" asp-action="Arsivle" class="mpr-archive"><input type="hidden" name="id" value="@row.ID" /><input type="hidden" name="version" value="@Convert.ToBase64String(row.Version)" /><button class="btn btn-sm btn-light-danger" type="submit">Arşivle</button></form> }
+                </div></td>
+            </tr>
+        }
+        @if (Model.Rows.Count == 0) { <tr><td colspan="8" class="text-center py-8">Seçilen filtrelerle üretim kaydı bulunamadı.</td></tr> }
+        </tbody></table></div>
+        <nav class="mpr-pagination" aria-label="Rapor sayfaları"><span>Sayfa @Model.Filter.Page / @Model.PageCount · Sayfada en fazla 50 kayıt</span><div class="mpr-actions">
+        @if (Model.Filter.Page > 1) { <a asp-action="Index" asp-route-Search="@Model.Filter.Search" asp-route-StartDate="@Model.Filter.StartDate?.ToString("yyyy-MM-dd")" asp-route-EndDate="@Model.Filter.EndDate?.ToString("yyyy-MM-dd")" asp-route-Status="@Model.Filter.Status" asp-route-OverdueOnly="@Model.Filter.OverdueOnly" asp-route-Page="@(Model.Filter.Page - 1)" class="btn btn-sm btn-light">Önceki</a> }
+        @if (Model.Filter.Page < Model.PageCount) { <a asp-action="Index" asp-route-Search="@Model.Filter.Search" asp-route-StartDate="@Model.Filter.StartDate?.ToString("yyyy-MM-dd")" asp-route-EndDate="@Model.Filter.EndDate?.ToString("yyyy-MM-dd")" asp-route-Status="@Model.Filter.Status" asp-route-OverdueOnly="@Model.Filter.OverdueOnly" asp-route-Page="@(Model.Filter.Page + 1)" class="btn btn-sm btn-light">Sonraki</a> }
+        </div></nav>
+    </div></div>
+</div>
+<script src="~/js/manual-production-report.js" asp-append-version="true"></script>

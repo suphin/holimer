@@ -1184,6 +1184,13 @@ public sealed partial class SatinalmaYonetimiController : Controller
         await RecalculateRequestAfterOrdersAsync(requestLine.PurchaseRequestId, now, CurrentUser, ct);
         await transaction.CommitAsync(ct);
         TempData["success"] = input.Decision == PurQuotationApprovalAction.Approved ? "Teklif satırı onaylandı ve satınalma siparişine aktarıldı." : "Teklif satırı reddedildi.";
+        if (!input.ReturnToComparison || input.RequestId <= 0)
+        {
+            var hasPendingLines = await _context.PurSupplierQuotationLines.AsNoTracking()
+                .AnyAsync(x => x.SupplierQuotationId == quotation.ID && x.IsDelete != true &&
+                               x.Status == PurSupplierQuotationLineStatus.PendingApproval, ct);
+            if (!hasPendingLines) return RedirectToAction(nameof(TeklifOnaylari));
+        }
         return RedirectAfterQuotationDecision(input);
     }
 

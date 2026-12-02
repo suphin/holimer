@@ -23,12 +23,12 @@ Bu akış yalnızca portalın `PrdStockMovement` stok bakiyesine etki eder. Logo
 ## Kullanım
 
 1. Yeni Hammadde Sarf ekranında kaynak depoyu seçip stokları getirin.
-2. Aktif **Hammadde** kartlarının kullanılabilir lotlarını seçin. Aynı lot tek satırda seçilebilir; farklı lotlar ayrı satır olabilir. Miktar malzemenin **ana stok birimindedir**; birim kullanıcı tarafından değiştirilemez. Eski koli/adet gibi hareketler tanımlı dönüşümle bu birimde birleştirilir.
+2. Tüm aktif malzeme kartlarının kullanılabilir lotları seçilebilir. Aynı lot tek satırda seçilebilir; farklı lotlar ayrı satır olabilir. Miktar malzemenin **ana stok birimindedir**; birim kullanıcı tarafından değiştirilemez. Eski koli/adet gibi hareketler tanımlı dönüşümle bu birimde birleştirilir.
 3. Tarih, açıklama ve isteğe bağlı satır notlarını girip taslağı kaydedin. Taslak stok düşmez veya rezervasyon yapmaz. Hatalı taslağı iptal ederek yeniden hazırlayabilirsiniz.
 4. Detay ekranında **Stoktan Düş** ile işlemi onaylayın. Depo, malzeme, SKT, güncel bakiye/rezervasyon ve lot maliyeti yeniden kontrol edilir. Miktar ve maliyet düşümü aynı transaction içinde kaydedilir; tekrarlanan işlem ikinci kez stok düşmez.
 5. Hatalı işlenmiş sarf için yetkili kullanıcı gerekçeli **Sarfı Geri Al** işlemini kullanır. Orijinal kayıt saklanır; aynı lota aynı miktar ve maliyetle ters hareket yazılır. Genel stok belgesi düzenleme/silme ekranından sarf ve ters belgeleri değiştirilemez.
 
-Karantina ve hurda deposu, pasif/silinmiş kart veya lot, süresi geçmiş lot, zorunlu SKT'si eksik lot, negatif maliyet bakiyesi ve rezerve miktarlar kullanılamaz. Katalogda “Diğer” olarak kalmış hammaddeler için önce kart türünü düzeltin.
+Karantina ve hurda deposu, pasif/silinmiş kart veya lot, süresi geçmiş lot, zorunlu SKT'si eksik lot, negatif maliyet bakiyesi ve rezerve miktarlar kullanılamaz.
 
 ## Aramalı hammadde / lot seçimi (24.10.2026)
 

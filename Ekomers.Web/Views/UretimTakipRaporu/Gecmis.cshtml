@@ -1,0 +1,27 @@
+@using System.Text.Json
+@using Ekomers.Web.Controllers
+@model IReadOnlyList<RptManualProductionHistory>
+@{ ViewData["Title"] = "Üretim Kaydı Geçmişi"; var tr = CultureInfo.GetCultureInfo("tr-TR"); }
+<link rel="stylesheet" href="~/css/manual-production-report.css" asp-append-version="true" />
+<div class="card mpr"><div class="card-header mpr-header"><div><h3>Üretim Kaydı Geçmişi</h3><p>@ViewBag.ProductionName · Son 100 işlem</p></div><a asp-action="Index" class="btn btn-light">Rapora Dön</a></div><div class="card-body">
+@foreach (var change in Model)
+{
+    var before = change.BeforeJson == null ? null : JsonSerializer.Deserialize<RptManualProduction>(change.BeforeJson);
+    var after = JsonSerializer.Deserialize<RptManualProduction>(change.AfterJson)!;
+    var local = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.SpecifyKind(change.ChangedAtUtc, DateTimeKind.Utc), "Turkey Standard Time");
+    <details class="mpr-history"><summary><strong>@change.Action</strong> · @local.ToString("dd.MM.yyyy HH:mm") · @change.ChangedBy</summary>
+    <div class="table-responsive"><table class="table"><thead><tr><th>Alan</th><th>Önceki</th><th>Sonraki</th></tr></thead><tbody>
+        <tr><th>Üretilecek Tarih</th><td>@before?.PlannedDate.ToString("dd.MM.yyyy")</td><td>@after.PlannedDate.ToString("dd.MM.yyyy")</td></tr>
+        <tr><th>Üretimin Adı</th><td>@before?.ProductionName</td><td>@after.ProductionName</td></tr>
+        <tr><th>Reçete</th><td>@before?.RecipeLabel</td><td>@after.RecipeLabel</td></tr>
+        <tr><th>Planlanan Adet</th><td>@before?.PlannedQuantity.ToString("N0", tr)</td><td>@after.PlannedQuantity.ToString("N0", tr)</td></tr>
+        <tr><th>Üretilen Tarih</th><td>@before?.ProducedDate?.ToString("dd.MM.yyyy")</td><td>@after.ProducedDate?.ToString("dd.MM.yyyy")</td></tr>
+        <tr><th>Gerçekleşen Adet</th><td>@before?.ActualQuantity?.ToString("N0", tr)</td><td>@after.ActualQuantity?.ToString("N0", tr)</td></tr>
+        <tr><th>KDV Hariç Maliyet (TL)</th><td>@before?.TotalCostExcludingVat?.ToString("N2", tr)</td><td>@(after.TotalCostExcludingVat?.ToString("N2", tr) ?? "Girilmedi")</td></tr>
+        <tr><th>Durum</th><td>@(before == null ? "" : UretimTakipRaporuController.StatusLabel(before.Status))</td><td>@UretimTakipRaporuController.StatusLabel(after.Status)</td></tr>
+        <tr><th>Sorumlu</th><td>@before?.Responsible</td><td>@after.Responsible</td></tr>
+        <tr><th>Açıklama</th><td class="mpr-note">@before?.Notes</td><td class="mpr-note">@after.Notes</td></tr>
+        <tr><th>Arşiv</th><td>@(before == null ? "" : before.IsArchived ? "Evet" : "Hayır")</td><td>@(after.IsArchived ? "Evet" : "Hayır")</td></tr>
+    </tbody></table></div></details>
+}
+</div></div>

@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "Reçete Maliyet Hesabı";
     var invariant = CultureInfo.InvariantCulture;
+    var canEditLabor = User.IsInRole("Admin") || User.HasClaim("Authorize", "ReferansMaliyetDuzenle");
     var costReturnUrl = Url.Action("Index", "ReceteMaliyetleri") ?? "/ReceteMaliyetleri";
 }
 
@@ -72,6 +73,10 @@
             <a asp-controller="MaterialReferenceCost" asp-action="ExcelAktar" class="btn btn-light-primary mr-3">Excel'den Maliyet Al</a>
             <a asp-controller="MaterialReferenceCost" asp-action="Index" class="btn btn-light-primary mr-3">Referans Maliyetler</a>
             <a asp-action="BirimDonusumleri" class="btn btn-light-primary mr-3">Birim Dönüşümleri</a>
+            @if (canEditLabor)
+            {
+                <a asp-action="FasonIscilik" class="btn btn-light-primary mr-3">Fason İşçilik</a>
+            }
             <a asp-action="KayitliHesaplar" class="btn btn-light-primary mr-3">Kayıtlı Hesaplar</a>
             <span class="label label-light-success label-inline mr-3">Otomatik hesaplama</span>
             <span class="text-muted font-size-sm">Maliyet tarihi: @Model.CalculationDate.ToString("dd.MM.yyyy HH:mm")</span>
@@ -80,7 +85,7 @@
     </div>
     <div class="card-body">
         <div class="alert alert-light-primary mb-7">
-            Reçete kalemlerinde önce transferler hariç son maliyetli gerçek depo girişi, bu yoksa tarihine göre geçerli referans maliyeti kullanılır; planlanan fire hesaba dahildir. Referans maliyet stok oluşturmaz. Sabit ve değişken giderler girilen toplam üretim miktarına göre dağıtılır ve hesap otomatik yenilenir.
+            Reçete kalemlerinde önce transferler hariç son maliyetli gerçek depo girişi, bu yoksa tarihine göre geçerli referans maliyeti kullanılır; planlanan fire hesaba dahildir. Referans maliyet stok oluşturmaz. Reçeteye tanımlanan fason işçilik, birim reçete maliyetine eklenir. Sabit ve değişken giderler girilen toplam üretim miktarına göre dağıtılır ve hesap otomatik yenilenir.
         </div>
 
         <div class="row mb-4">
@@ -99,7 +104,7 @@
             <div>
                 <label for="variableCost" class="font-weight-bold">Değişken Gider (TRY)</label>
                 <input id="variableCost" name="VariableCost" type="text" inputmode="decimal" class="form-control form-control-lg cost-input" placeholder="0,00" autocomplete="off" />
-                <span class="form-text text-muted">Enerji, ek işçilik vb. toplam gider</span>
+                <span class="form-text text-muted">Enerji vb. toplam gider</span>
             </div>
             <div>
                 <label for="defaultQuantity" class="font-weight-bold">Varsayılan Üretim Miktarı</label>
@@ -196,6 +201,7 @@
                                 <div class="recipe-cost-breakdown">
                                     <span>Hammadde: <strong>@row.RawMaterialUnitCost.ToString("N4") TRY</strong> <small class="text-muted">(@row.RawMaterialCount kalem)</small></span>
                                     <span>Ambalaj: <strong>@row.PackagingUnitCost.ToString("N4") TRY</strong> <small class="text-muted">(@row.PackagingCount kalem)</small></span>
+                                    <span>Fason işçilik: <strong>@(row.SubcontractLaborUnitCost is decimal labor ? labor.ToString("N6") + " TRY" : "Tanımlı değil")</strong></span>
                                     <span class="mt-1">Toplam: <strong>@row.RecipeUnitCost.ToString("N4") TRY</strong></span>
                                     <span class="text-muted font-size-xs mt-1">Kaynak: @row.StockCostItemCount gerçek stok · @row.ReferenceCostItemCount referans @if (row.LegacyCostItemCount > 0) { <text> · @row.LegacyCostItemCount eski kart</text> }</span>
                                 </div>
@@ -222,7 +228,7 @@
 
             @foreach (var row in Model.Rows)
             {
-                var baseRecipeCost = row.CostItems.Sum(x => x.ItemCost);
+                var baseRecipeCost = row.BaseRecipeCost;
                 <div class="modal fade" id="recipeCostDetailModal-@row.RecipeVersionId" tabindex="-1" role="dialog" aria-hidden="true">
                     <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
                         <div class="modal-content">
@@ -241,6 +247,7 @@
                                     <div><span>Baz reçete</span><strong>@row.BaseQuantity.ToString("N6") @row.ProductionUnit</strong></div>
                                     <div><span>Baz reçete maliyeti</span><strong>@baseRecipeCost.ToString("N4") TRY</strong></div>
                                     <div><span>Hammadde / Ambalaj</span><strong>@row.RawMaterialUnitCost.ToString("N4") / @row.PackagingUnitCost.ToString("N4") TRY</strong></div>
+                                    <div><span>Fason işçilik / @row.ProductionUnit</span><strong>@(row.SubcontractLaborUnitCost?.ToString("N6") ?? "—") @(row.SubcontractLaborUnitCost.HasValue ? "TRY" : "")</strong></div>
                                     <div><span>Toplam birim maliyet</span><strong>@row.RecipeUnitCost.ToString("N4") TRY / @row.ProductionUnit</strong></div>
                                 </div>
                                 <div class="table-responsive">
@@ -312,6 +319,13 @@
                                         }
                                         </tbody>
                                         <tfoot>
+                                            @if (row.SubcontractLaborUnitCost is decimal baseLabor)
+                                            {
+                                                <tr>
+                                                    <th colspan="5" class="text-right">Fason işçilik (baz miktar)</th>
+                                                    <td class="text-right">@((baseLabor * row.BaseQuantity).ToString("N4")) TRY</td>
+                                                </tr>
+                                            }
                                             <tr>
                                                 <th colspan="5" class="text-right">Baz reçete toplamı</th>
                                                 <th class="text-right">@baseRecipeCost.ToString("N4") TRY</th>

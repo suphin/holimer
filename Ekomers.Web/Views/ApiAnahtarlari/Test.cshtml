@@ -64,6 +64,7 @@
                     <option value="product">Ürünün son maliyetini getir</option>
                     <option value="calculation">Maliyet çalışması detayını getir</option>
                     <option value="clients">Firma cari listesini getir</option>
+                    <option value="purchasePrices">Logo 104 satınalma fiyatlarını getir</option>
                 </select>
             </div>
         </div>
@@ -112,6 +113,29 @@
             </div>
             <div class="col-lg-2 form-group d-flex align-items-end">
                 <label class="checkbox checkbox-lg mb-3"><input id="includePassive" type="checkbox" /><span></span>Pasifleri getir</label>
+            </div>
+        </div>
+
+        <div id="purchasePriceFields" class="row d-none">
+            <div class="col-lg-4 form-group">
+                <label for="purchaseMaterialCode">Malzeme kodu <span class="text-muted">(isteğe bağlı)</span></label>
+                <input id="purchaseMaterialCode" maxlength="100" class="form-control" placeholder="1 ile başlayan tam malzeme kodu" />
+            </div>
+            <div class="col-lg-2 form-group">
+                <label for="purchaseStartDate">Başlangıç</label>
+                <input id="purchaseStartDate" type="date" class="form-control" />
+            </div>
+            <div class="col-lg-2 form-group">
+                <label for="purchaseEndDate">Bitiş</label>
+                <input id="purchaseEndDate" type="date" class="form-control" />
+            </div>
+            <div class="col-lg-2 form-group">
+                <label for="purchasePage">Sayfa</label>
+                <input id="purchasePage" type="number" min="1" value="1" class="form-control" />
+            </div>
+            <div class="col-lg-2 form-group">
+                <label for="purchasePageSize">Sayfa büyüklüğü</label>
+                <input id="purchasePageSize" type="number" min="1" max="200" value="100" class="form-control" />
             </div>
         </div>
 
@@ -173,6 +197,19 @@
                     return '/api/v1/logo-clients?' + clientParameters.toString();
                 }
 
+                if (type === 'purchasePrices') {
+                    var purchaseParameters = new URLSearchParams();
+                    purchaseParameters.set('page', value('purchasePage') || '1');
+                    purchaseParameters.set('pageSize', value('purchasePageSize') || '100');
+                    var materialCode = value('purchaseMaterialCode');
+                    var startDate = value('purchaseStartDate');
+                    var endDate = value('purchaseEndDate');
+                    if (materialCode) purchaseParameters.set('materialCode', materialCode);
+                    if (startDate) purchaseParameters.set('startDate', startDate);
+                    if (endDate) purchaseParameters.set('endDate', endDate);
+                    return '/api/v1/logo-purchase-prices?' + purchaseParameters.toString();
+                }
+
                 var parameters = new URLSearchParams();
                 parameters.set('page', value('page') || '1');
                 parameters.set('pageSize', value('pageSize') || '10');
@@ -187,6 +224,7 @@
                 document.getElementById('productFields').classList.toggle('d-none', type !== 'product');
                 document.getElementById('calculationFields').classList.toggle('d-none', type !== 'calculation');
                 document.getElementById('clientFields').classList.toggle('d-none', type !== 'clients');
+                document.getElementById('purchasePriceFields').classList.toggle('d-none', type !== 'purchasePrices');
                 requestUrl.textContent = 'GET ' + buildUrl();
             }
 
@@ -202,7 +240,8 @@
             });
 
             typeInput.addEventListener('change', updateForm);
-            ['listProductCode', 'page', 'pageSize', 'productCode', 'calculationId', 'firmNumber', 'clientSearch', 'clientPage', 'clientPageSize'].forEach(function (id) {
+            ['listProductCode', 'page', 'pageSize', 'productCode', 'calculationId', 'firmNumber', 'clientSearch', 'clientPage', 'clientPageSize',
+                'purchaseMaterialCode', 'purchaseStartDate', 'purchaseEndDate', 'purchasePage', 'purchasePageSize'].forEach(function (id) {
                 document.getElementById(id).addEventListener('input', updateForm);
             });
             document.getElementById('includePassive').addEventListener('change', updateForm);

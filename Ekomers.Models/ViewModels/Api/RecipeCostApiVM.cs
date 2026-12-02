@@ -43,6 +43,7 @@ public sealed class RecipeCostProductApiVM
     public string ProductionUnit { get; set; } = string.Empty;
     public decimal RawMaterialUnitCost { get; set; }
     public decimal PackagingUnitCost { get; set; }
+    public decimal? SubcontractLaborUnitCost { get; set; }
     public decimal RecipeUnitCost { get; set; }
     public decimal RecipeTotalCost { get; set; }
     public decimal VariableCostShare { get; set; }

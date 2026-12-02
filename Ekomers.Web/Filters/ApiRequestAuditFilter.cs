@@ -39,10 +39,13 @@ public sealed class ApiRequestAuditFilter : IAsyncActionFilter
                 statusCode = 500;
 
             var responseValue = (executed.Result as ObjectResult)?.Value;
-            var responseBody = responseValue == null ? null : Truncate(JsonSerializer.Serialize(responseValue), 100_000);
-            var connectionName = executed.HttpContext.Request.Path.StartsWithSegments("/api/v1/logo-clients")
-                ? "Logo Cari API"
-                : "Reçete Maliyet API";
+            var requestPath = executed.HttpContext.Request.Path;
+            var isPurchasePrices = requestPath.StartsWithSegments("/api/v1/logo-purchase-prices");
+            var connectionName = isPurchasePrices ? "Logo Satınalma Fiyatları API"
+                : requestPath.StartsWithSegments("/api/v1/logo-clients") ? "Logo Cari API" : "Reçete Maliyet API";
+            var responseBody = responseValue == null || (isPurchasePrices && statusCode == 200)
+                ? null
+                : Truncate(JsonSerializer.Serialize(responseValue), 100_000);
             var requestHeaders = JsonSerializer.Serialize(new
             {
                 Accept = executed.HttpContext.Request.Headers.Accept.ToString(),

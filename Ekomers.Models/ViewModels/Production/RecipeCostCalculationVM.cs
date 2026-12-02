@@ -13,6 +13,16 @@ public sealed class RecipeCostCalculationVM
     public int MissingCostProductCount => Rows.Count(x => x.MissingCostCount > 0);
 }
 
+public sealed class RecipeLaborCostVM
+{
+    public int? RecipeId { get; set; }
+    public List<SelectListItem> Recipes { get; set; } = [];
+    public int UnitId { get; set; }
+    public string UnitName { get; set; } = string.Empty;
+    public decimal? UnitCostTry { get; set; }
+    public DateTime? EffectiveAt { get; set; }
+}
+
 public sealed class RecipeCostDetailEmailVM
 {
     [Range(1, int.MaxValue)]
@@ -77,6 +87,8 @@ public sealed class RecipeCostScenarioDetailLineVM
     public decimal ProductionQuantity { get; set; }
     public decimal RawMaterialUnitCost { get; set; }
     public decimal PackagingUnitCost { get; set; }
+    public decimal? SubcontractLaborUnitCost { get; set; }
+    public decimal RecipeUnitCost => RawMaterialUnitCost + PackagingUnitCost + (SubcontractLaborUnitCost ?? 0m);
     public decimal RecipeMaterialCost { get; set; }
     public decimal VariableCostShare { get; set; }
     public decimal FixedCostShare { get; set; }
@@ -96,7 +108,9 @@ public sealed class RecipeCostCalculationRowVM
     public decimal BaseQuantity { get; set; }
     public decimal RawMaterialUnitCost { get; set; }
     public decimal PackagingUnitCost { get; set; }
-    public decimal RecipeUnitCost => RawMaterialUnitCost + PackagingUnitCost;
+    public decimal? SubcontractLaborUnitCost { get; set; }
+    public decimal RecipeUnitCost => RawMaterialUnitCost + PackagingUnitCost + (SubcontractLaborUnitCost ?? 0m);
+    public decimal BaseRecipeCost => CostItems.Sum(x => x.ItemCost) + (SubcontractLaborUnitCost ?? 0m) * BaseQuantity;
     public int RawMaterialCount { get; set; }
     public int PackagingCount { get; set; }
     public int StockCostItemCount { get; set; }

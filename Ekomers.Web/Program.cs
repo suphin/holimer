@@ -114,18 +114,15 @@ builder.Services.AddAuthorization(options =>
 	options.AddPolicy("Update", policy =>
 		policy.RequireClaim("Authorize", "Update"));
 
-	options.AddPolicy("RecipeCostsApiRead", policy =>
+	foreach (var permission in ApiTokenDefaults.ReadPermissions)
 	{
-		policy.AddAuthenticationSchemes(ApiTokenDefaults.AuthenticationScheme);
-		policy.RequireAuthenticatedUser();
-		policy.RequireClaim("scope", ApiTokenDefaults.RecipeCostsReadScope);
-	});
-	options.AddPolicy("LogoClientsApiRead", policy =>
-	{
-		policy.AddAuthenticationSchemes(ApiTokenDefaults.AuthenticationScheme);
-		policy.RequireAuthenticatedUser();
-		policy.RequireClaim("scope", ApiTokenDefaults.LogoClientsReadScope);
-	});
+		options.AddPolicy(permission.Policy, policy =>
+		{
+			policy.AddAuthenticationSchemes(ApiTokenDefaults.AuthenticationScheme);
+			policy.RequireAuthenticatedUser();
+			policy.RequireClaim("scope", permission.Scope);
+		});
+	}
     options.AddPolicy("TeklifKabul", policy =>
         policy.RequireAssertion(context =>
             context.User.IsInRole("Admin") ||
@@ -447,6 +444,7 @@ builder.Services.AddScoped<Ekomers.Data.Services.PortalLogoCompanyService>();
 builder.Services.AddScoped<LogoBankMovementReportJob>();
 builder.Services.AddScoped<ScheduledSqlTaskJob>();
 builder.Services.AddScoped<LogoClientReadService>();
+builder.Services.AddScoped<LogoPurchasePriceReadService>();
 builder.Services.AddScoped<IDynamicTableService, DynamicTableService>(); 
 builder.Services.AddScoped<ISehirlerService, SehirlerService>();
 builder.Services.AddScoped<IVergiDairesiService, VergiDairesiService>(); 

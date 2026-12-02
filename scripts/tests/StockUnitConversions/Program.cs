@@ -274,6 +274,42 @@ static async Task ConsumptionAndTransfer(StockContext db,string cs,int each,int 
     var batchId=(int)batchResult.RouteValues!["id"]!;db.ChangeTracker.Clear();var lastLine=await db.PrdInventoryDocumentLines.Where(x=>x.InventoryDocumentId==batchId).OrderByDescending(x=>x.Sequence).FirstAsync();lastLine.Quantity=1000;await db.SaveChangesAsync();db.ChangeTracker.Clear();
     transferController=Transfer();await transferController.StokaIsle(batchId,default);db.ChangeTracker.Clear();
     Check(transferController.TempData.ContainsKey("error")&&!await db.PrdStockMovements.AnyAsync(x=>x.InventoryDocumentId==batchId)&&!await db.PrdStockLots.AnyAsync(x=>x.WarehouseId==target.ID&&x.LotNumber==extra.LotNumber)&&await db.PrdInventoryDocuments.AnyAsync(x=>x.ID==batchId&&x.Status==PrdInventoryDocumentStatus.Draft),"Later transfer-line failure rolls back all movements, target lots and draft updates");
+    var otherMaterials = Enum.GetValues<PrdMaterialType>()
+        .Where(type => type != PrdMaterialType.RawMaterial)
+        .Select(type => new PrdMaterial { Code = $"SARF-{type}", Name = type.ToString(), Type = type, UnitId = each, IsActive = true })
+        .ToArray();
+    db.PrdMaterials.AddRange(otherMaterials);
+    await db.SaveChangesAsync();
+    var otherLots = otherMaterials.Select(material => new PrdStockLot
+    {
+        MaterialId = material.ID, WarehouseId = source.ID, LotNumber = material.Code, IsActive = true
+    }).ToArray();
+    db.PrdStockLots.AddRange(otherLots);
+    await db.SaveChangesAsync();
+    db.PrdStockMovements.AddRange(otherLots.Select(availableLot => new PrdStockMovement
+    {
+        MaterialId = availableLot.MaterialId, StockLotId = availableLot.ID, WarehouseId = source.ID,
+        UnitId = each, Direction = PrdStockDirection.In, Quantity = 10, UnitCost = 2, TotalCost = 20, MovementDate = DateTime.Today
+    }));
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var allMaterialsForm = (RawMaterialConsumptionCreateVM)((ViewResult)await Raw().Yeni(source.ID, default)).Model!;
+    Check(otherLots.All(expected => allMaterialsForm.Lots.Any(x => x.StockLotId == expected.ID && x.CanConsume)),
+        "Consumption form lists eligible lots for every material type");
+    var allMaterialsDraft = (RedirectToActionResult)await Raw().Yeni(new RawMaterialConsumptionCreateVM
+    {
+        WarehouseId = source.ID, DocumentDate = DateTime.Today, Notes = "Fixture mixed material types",
+        Lines = otherLots.Select(x => new RawMaterialConsumptionInputVM { StockLotId = x.ID, Quantity = "3" }).ToList()
+    }, default);
+    var allMaterialsDraftId = (int)allMaterialsDraft.RouteValues!["id"]!;
+    await Raw().StoktanDus(allMaterialsDraftId, true, default);
+    db.ChangeTracker.Clear();
+    var consumedLots = await db.PrdStockMovements.AsNoTracking()
+        .Where(x => x.InventoryDocumentId == allMaterialsDraftId && x.Direction == PrdStockDirection.Out && x.Quantity == 3 && x.TotalCost == 6)
+        .Select(x => x.StockLotId).ToListAsync();
+    Check(otherLots.All(x => consumedLots.Contains(x.ID)) && consumedLots.Count == otherLots.Length,
+        "Consumption posts quantity and lot cost for every non-raw material type");
 }
 
 static T Attach<T>(T c,string owner="fixture") where T:Controller {

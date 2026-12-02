@@ -556,6 +556,10 @@
 						</a>
 					</li>
 				}
+				@if (ReportPermissions.CanAccess(User, ReportPermissions.UretimTakip))
+                {
+                    <li class="menu-item @(controllerName == "UretimTakipRaporu" ? "menu-item-active" : "")"><a asp-controller="UretimTakipRaporu" asp-action="Index" class="menu-link"><i class="menu-bullet menu-bullet-dot"><span></span></i><span class="menu-text">Üretim Takip Raporu</span></a></li>
+                }
 				@if (ReportPermissions.CanAccess(User, ReportPermissions.PivotRaporlar))
 				{
 					<li class="menu-item @(controllerName == "PivotRaporlar" ? "menu-item-active" : "")"><a asp-controller="PivotRaporlar" asp-action="Index" class="menu-link"><i class="menu-bullet menu-bullet-dot"><span></span></i><span class="menu-text">Pivot Raporlar</span></a></li>
@@ -1214,6 +1218,7 @@
 				<li class="menu-item @(controllerName == "SatinalmaYonetimi" && (actionName == "TeklifOnaylari" || actionName == "TeklifOnay") ? "menu-item-active" : "")" aria-haspopup="true"><a asp-controller="SatinalmaYonetimi" asp-action="TeklifOnaylari" class="menu-link"><i class="menu-bullet menu-bullet-dot"><span></span></i><span class="menu-text">Teklif Onayları</span></a></li>
 			}
 			<li class="menu-item @(controllerName == "SatinalmaYonetimi" && (actionName == "Siparisler" || actionName == "SiparisDetay") ? "menu-item-active" : "")" aria-haspopup="true"><a asp-controller="SatinalmaYonetimi" asp-action="Siparisler" class="menu-link"><i class="menu-bullet menu-bullet-dot"><span></span></i><span class="menu-text">Satınalma Siparişleri</span></a></li>
+			<li class="menu-item @(controllerName == "SatinalmaYonetimi" && actionName == "SiparisKalemleri" ? "menu-item-active" : "")" aria-haspopup="true"><a asp-controller="SatinalmaYonetimi" asp-action="SiparisKalemleri" class="menu-link"><i class="menu-bullet menu-bullet-dot"><span></span></i><span class="menu-text">Satınalma Sipariş Kalemleri</span></a></li>
 			<li class="menu-item @(controllerName == "LogoPurchaseInvoice" ? "menu-item-active" : "")" aria-haspopup="true"><a asp-controller="LogoPurchaseInvoice" asp-action="Index" class="menu-link"><i class="menu-bullet menu-bullet-dot"><span></span></i><span class="menu-text">Logo Alım Faturaları</span></a></li>
 			<li class="menu-item @(controllerName == "SatinalmaYonetimi" && (actionName == "MalKabuller" || actionName == "YeniMalKabul" || actionName == "MalKabulDuzenle" || actionName == "MalKabulDetay" || actionName == "EkMaliyetDagitimi") ? "menu-item-active" : "")" aria-haspopup="true"><a asp-controller="SatinalmaYonetimi" asp-action="MalKabuller" class="menu-link"><i class="menu-bullet menu-bullet-dot"><span></span></i><span class="menu-text">Mal Kabuller</span></a></li>
 		</ul></div>

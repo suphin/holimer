@@ -1,0 +1,31 @@
+@using Ekomers.Models.ViewModels.Raporlar
+@model ManualProductionEditVM
+@{ ViewData["Title"] = Model.Id == 0 ? "Yeni Üretim Kaydı" : "Üretim Kaydını Düzenle"; }
+<link rel="stylesheet" href="~/css/manual-production-report.css" asp-append-version="true" />
+<div class="card mpr">
+    <div class="card-header mpr-header"><h3>@ViewData["Title"]</h3><a asp-action="Index" class="btn btn-light">Rapora Dön</a></div>
+    <div class="card-body">
+        <p>Planlanan üretimi kaydedin. Üretim ilerledikçe aynı kayıttaki gerçekleşen adet, tarih ve toplam maliyeti güncelleyin.</p>
+        <form asp-action="Duzenle" method="post">
+            <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+            <input asp-for="Id" type="hidden" /><input asp-for="Version" type="hidden" />
+            <div class="mpr-edit-grid">
+                <div><label asp-for="PlannedDate"></label><input asp-for="PlannedDate" class="form-control" type="date" min="1900-01-01" max="9998-12-31" asp-format="{0:yyyy-MM-dd}" /><span asp-validation-for="PlannedDate" class="text-danger"></span></div>
+                <div class="mpr-wide"><label asp-for="ProductionName"></label><input asp-for="ProductionName" class="form-control" maxlength="200" /><span asp-validation-for="ProductionName" class="text-danger"></span>
+                    <div class="mt-4"><label asp-for="RecipeId"></label><select asp-for="RecipeId" asp-items="Model.RecipeOptions" class="form-control mpr-recipe" data-placeholder="Reçete kodu veya adı ile arayın"><option value=""></option></select><small>İsteğe bağlı · Reçete kodu veya adıyla arama yapabilirsiniz.</small><span asp-validation-for="RecipeId" class="text-danger"></span></div>
+                </div>
+                <div><label asp-for="PlannedQuantity"></label><input asp-for="PlannedQuantity" class="form-control" type="number" min="1" max="1000000000" step="1" /><span asp-validation-for="PlannedQuantity" class="text-danger"></span></div>
+                <div><label asp-for="ProducedDate"></label><input asp-for="ProducedDate" class="form-control" type="date" min="1900-01-01" max="@ManualProductionEditVM.Today.ToString("yyyy-MM-dd")" asp-format="{0:yyyy-MM-dd}" /><span asp-validation-for="ProducedDate" class="text-danger"></span></div>
+                <div><label asp-for="ActualQuantity"></label><input asp-for="ActualQuantity" class="form-control" type="number" min="0" max="1000000000" step="1" /><span asp-validation-for="ActualQuantity" class="text-danger"></span></div>
+                <div><label asp-for="TotalCostExcludingVat"></label><input asp-for="TotalCostExcludingVat" class="form-control" type="text" inputmode="decimal" placeholder="Örn. 12500,50" /><small>Maliyet bilinmiyorsa boş bırakın. 0,00 yalnızca maliyet gerçekten sıfırsa kullanılmalıdır.</small><span asp-validation-for="TotalCostExcludingVat" class="text-danger"></span></div>
+                <div><label asp-for="Status"></label><select asp-for="Status" asp-items="Html.GetEnumSelectList<ManualProductionStatus>()" class="form-control"></select><span asp-validation-for="Status" class="text-danger"></span></div>
+                <div><label asp-for="Responsible"></label><input asp-for="Responsible" class="form-control" maxlength="150" /><span asp-validation-for="Responsible" class="text-danger"></span></div>
+                <div class="mpr-full"><label asp-for="Notes"></label><textarea asp-for="Notes" class="form-control" rows="3" maxlength="2000" placeholder="Ürün, parti, gecikme nedeni veya üretimle ilgili diğer bilgiler"></textarea><span asp-validation-for="Notes" class="text-danger"></span></div>
+            </div>
+            <p class="text-muted mt-4">Gerçekleşen adet, bu üretim için bugüne kadar üretilen toplam adettir. Tamamlandı durumunda üretim tarihi, gerçekleşen adet ve maliyet gereklidir. Kaydetme işlemleri kullanıcı ve tarih bilgisiyle geçmişte tutulur.</p>
+            <div class="mpr-actions mt-5"><button type="submit" class="btn btn-primary">Kaydet</button><a asp-action="Index" class="btn btn-light">Vazgeç</a>@if (Model.Id > 0) { <a asp-action="Duzenle" asp-route-id="@Model.Id" class="btn btn-light">Güncel Kaydı Yeniden Aç</a> }</div>
+        </form>
+    </div>
+</div>
+
+<script src="~/js/manual-production-report.js" asp-append-version="true"></script>

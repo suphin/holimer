@@ -260,11 +260,22 @@ public class PrdRecipeCostScenarioLine : BaseEntity
     public decimal ProductionQuantity { get; set; }
     public decimal RawMaterialUnitCost { get; set; }
     public decimal PackagingUnitCost { get; set; }
+    public decimal? SubcontractLaborUnitCost { get; set; }
     public decimal RecipeMaterialCost { get; set; }
     public decimal VariableCostShare { get; set; }
     public decimal FixedCostShare { get; set; }
     public decimal TotalCost { get; set; }
     public decimal TotalUnitCost { get; set; }
+}
+
+public sealed class PrdRecipeLaborRate
+{
+    public int ID { get; set; }
+    public int RecipeId { get; set; }
+    public int UnitId { get; set; }
+    public decimal UnitCostTry { get; set; }
+    public DateTime EffectiveAt { get; set; }
+    public string? CreatedBy { get; set; }
 }
 
 public class PrdRecipeHistory : BaseEntity

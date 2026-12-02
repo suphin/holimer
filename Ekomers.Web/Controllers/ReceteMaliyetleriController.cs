@@ -16,7 +16,7 @@ using System.Text;
 namespace Ekomers.Web.Controllers;
 
 [Authorize(Policy = "AdminOrUretim")]
-public sealed class ReceteMaliyetleriController : Controller
+public sealed partial class ReceteMaliyetleriController : Controller
 {
     private readonly ApplicationDbContext _context;
     private readonly IEmailSenderService _emailSender;
@@ -92,7 +92,11 @@ public sealed class ReceteMaliyetleriController : Controller
                 ProductCode = product.Code,
                 ProductName = product.Name,
                 UnitCode = unit.Code,
-                UnitName = unit.Name
+                UnitName = unit.Name,
+                SubcontractLaborUnitCost = _context.PrdRecipeLaborRates
+                    .Where(rate => rate.RecipeId == recipe.ID && rate.UnitId == version.UnitId && rate.EffectiveAt <= effectiveCalculationDate)
+                    .OrderByDescending(rate => rate.EffectiveAt).ThenByDescending(rate => rate.ID)
+                    .Select(rate => (decimal?)rate.UnitCostTry).FirstOrDefault()
             })
             .ToListAsync(ct);
 
@@ -225,7 +229,8 @@ public sealed class ReceteMaliyetleriController : Controller
                 ProductCode = recipe.ProductCode,
                 ProductName = recipe.ProductName,
                 ProductionUnit = ProductionUnitNormalizer.DisplayName(recipe.UnitCode, recipe.UnitName),
-                BaseQuantity = recipe.Version.BaseQuantity
+                BaseQuantity = recipe.Version.BaseQuantity,
+                SubcontractLaborUnitCost = recipe.SubcontractLaborUnitCost
             };
 
             foreach (var item in items.Where(x => x.RecipeVersionId == recipe.Version.ID))
@@ -422,7 +427,7 @@ public sealed class ReceteMaliyetleriController : Controller
         {
             ScenarioNumber = $"RM-{now:yyyyMMddHHmmssfff}",
             Name = name,
-            CalculationDate = now,
+            CalculationDate = calculation.CalculationDate,
             DefaultProductionQuantity = defaultQuantity,
             FixedCost = fixedCost,
             VariableCost = variableCost,
@@ -454,6 +459,7 @@ public sealed class ReceteMaliyetleriController : Controller
                 ProductionQuantity = quantity,
                 RawMaterialUnitCost = row.RawMaterialUnitCost,
                 PackagingUnitCost = row.PackagingUnitCost,
+                SubcontractLaborUnitCost = row.SubcontractLaborUnitCost,
                 RecipeMaterialCost = recipeMaterialCost,
                 VariableCostShare = variableShare,
                 FixedCostShare = fixedShare,
@@ -557,7 +563,7 @@ public sealed class ReceteMaliyetleriController : Controller
 
         var productSheet = workbook.Worksheets.Add("Ürün Maliyetleri");
         productSheet.ShowGridLines = false;
-        var productHeaders = new[] { "Ürün Kodu", "Ürün Adı", "Üretim Miktarı", "Üretim Birimi", "Hammadde Birim Maliyeti (TRY)", "Ambalaj Birim Maliyeti (TRY)", "Birim Reçete Maliyeti (TRY)", "Reçete Toplamı (TRY)", "Değişken Gider Payı (TRY)", "Sabit Gider Payı (TRY)", "Toplam Gider (TRY)", "Toplam Birim Maliyet (TRY)" };
+        var productHeaders = new[] { "Ürün Kodu", "Ürün Adı", "Üretim Miktarı", "Üretim Birimi", "Hammadde Birim Maliyeti (TRY)", "Ambalaj Birim Maliyeti (TRY)", "Birim Reçete Maliyeti (TRY)", "Reçete Toplamı (TRY)", "Değişken Gider Payı (TRY)", "Sabit Gider Payı (TRY)", "Toplam Gider (TRY)", "Toplam Birim Maliyet (TRY)", "Fason İşçilik Birim Maliyeti (TRY)" };
         for (var column = 0; column < productHeaders.Length; column++) productSheet.Cell(1, column + 1).Value = productHeaders[column];
         StyleExcelHeader(productSheet.Range(1, 1, 1, productHeaders.Length));
         var productRow = 1;
@@ -570,18 +576,21 @@ public sealed class ReceteMaliyetleriController : Controller
             productSheet.Cell(productRow, 4).Value = line.ProductionUnit;
             productSheet.Cell(productRow, 5).Value = line.RawMaterialUnitCost;
             productSheet.Cell(productRow, 6).Value = line.PackagingUnitCost;
-            productSheet.Cell(productRow, 7).Value = line.RawMaterialUnitCost + line.PackagingUnitCost;
+            productSheet.Cell(productRow, 7).Value = line.RecipeUnitCost;
             productSheet.Cell(productRow, 8).Value = line.RecipeMaterialCost;
             productSheet.Cell(productRow, 9).Value = line.VariableCostShare;
             productSheet.Cell(productRow, 10).Value = line.FixedCostShare;
             productSheet.Cell(productRow, 11).Value = line.TotalCost;
             productSheet.Cell(productRow, 12).Value = line.TotalUnitCost;
+            if (line.SubcontractLaborUnitCost is decimal labor)
+                productSheet.Cell(productRow, 13).Value = labor;
         }
         if (productRow > 1)
         {
             productSheet.Range(2, 3, productRow, 3).Style.NumberFormat.Format = "#,##0.######";
             productSheet.Range(2, 5, productRow, 7).Style.NumberFormat.Format = "#,##0.0000";
             productSheet.Range(2, 8, productRow, 12).Style.NumberFormat.Format = "#,##0.00";
+            productSheet.Range(2, 13, productRow, 13).Style.NumberFormat.Format = "#,##0.000000";
             productSheet.Range(1, 1, productRow, productHeaders.Length).CreateTable();
         }
         productSheet.SheetView.FreezeRows(1);
@@ -697,6 +706,7 @@ public sealed class ReceteMaliyetleriController : Controller
                 ProductionQuantity = x.ProductionQuantity,
                 RawMaterialUnitCost = x.RawMaterialUnitCost,
                 PackagingUnitCost = x.PackagingUnitCost,
+                SubcontractLaborUnitCost = x.SubcontractLaborUnitCost,
                 RecipeMaterialCost = x.RecipeMaterialCost,
                 VariableCostShare = x.VariableCostShare,
                 FixedCostShare = x.FixedCostShare,
@@ -711,7 +721,7 @@ public sealed class ReceteMaliyetleriController : Controller
     {
         static string Html(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
         var culture = CultureInfo.GetCultureInfo("tr-TR");
-        var baseRecipeCost = row.CostItems.Sum(x => x.ItemCost);
+        var baseRecipeCost = row.BaseRecipeCost;
         var body = new StringBuilder();
         body.Append("<div style=\"font-family:Arial,Helvetica,sans-serif;color:#25324b;line-height:1.45;max-width:1100px;margin:auto\">");
         body.Append("<div style=\"padding:22px 26px;background:#174f3f;color:#fff;border-radius:12px 12px 0 0\">");
@@ -733,6 +743,8 @@ public sealed class ReceteMaliyetleriController : Controller
         AppendSummaryCell(body, "Hammadde / Ambalaj", $"{row.RawMaterialUnitCost.ToString("N4", culture)} / {row.PackagingUnitCost.ToString("N4", culture)} TRY");
         AppendSummaryCell(body, "Toplam birim maliyet", $"{row.RecipeUnitCost.ToString("N4", culture)} TRY / {row.ProductionUnit}");
         body.Append("</tr></table>");
+        if (row.SubcontractLaborUnitCost is decimal labor)
+            body.Append($"<p><strong>Fason işçilik:</strong> {labor.ToString("N6", culture)} TRY / {Html(row.ProductionUnit)}</p>");
 
         body.Append("<table style=\"width:100%;border-collapse:collapse;font-size:13px\"><thead><tr style=\"background:#eef4f1\">");
         foreach (var header in new[] { "Malzeme", "Reçete / Fire", "Fiyatlandırılan Miktar", "Kullanılan Birim Fiyat", "Kaynak", "Maliyet Etkisi" })

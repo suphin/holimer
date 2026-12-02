@@ -73,7 +73,11 @@
                         <td>
                             <span class="d-block">Hammadde: @line.RawMaterialUnitCost.ToString("N4") TRY</span>
                             <span class="d-block">Ambalaj: @line.PackagingUnitCost.ToString("N4") TRY</span>
-                            <strong>@((line.RawMaterialUnitCost + line.PackagingUnitCost).ToString("N4")) TRY</strong>
+                            @if (line.SubcontractLaborUnitCost is decimal labor)
+                            {
+                                <span class="d-block">Fason işçilik: @labor.ToString("N6") TRY</span>
+                            }
+                            <strong>@line.RecipeUnitCost.ToString("N4") TRY</strong>
                         </td>
                         <td>@line.RecipeMaterialCost.ToString("N2") TRY</td>
                         <td>@line.VariableCostShare.ToString("N2") TRY</td>

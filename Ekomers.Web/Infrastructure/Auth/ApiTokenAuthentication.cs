@@ -14,12 +14,30 @@ public static class ApiTokenDefaults
     public const string AuthenticationScheme = "ApiToken";
     public const string RecipeCostsReadScope = "RecipeCosts.Read";
     public const string LogoClientsReadScope = "LogoClients.Read";
+    public const string LogoPurchasePricesReadScope = "LogoPurchasePrices.Read";
+
+    public const string RecipeCostsReadPolicy = "RecipeCostsApiRead";
+    public const string LogoClientsReadPolicy = "LogoClientsApiRead";
+    public const string LogoPurchasePricesReadPolicy = "LogoPurchasePricesApiRead";
+
+    public static IReadOnlyList<ApiReadPermission> ReadPermissions { get; } = Array.AsReadOnly<ApiReadPermission>(
+    [
+        new(RecipeCostsReadScope, RecipeCostsReadPolicy, "Reçete maliyetleri", SelectedByDefault: true),
+        new(LogoClientsReadScope, LogoClientsReadPolicy, "Logo cari kartları", SelectedByDefault: true),
+        new(LogoPurchasePricesReadScope, LogoPurchasePricesReadPolicy, "Logo 104 satınalma fiyatları")
+    ]);
 }
+
+public sealed record ApiReadPermission(string Scope, string Policy, string Label, bool SelectedByDefault = false);
 
 public static class ApiTokenSecurity
 {
     public static string ComputeHash(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    public static IEnumerable<string> ParseScopes(string scopes) => scopes
+        .Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Distinct(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class ApiTokenAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
@@ -67,10 +85,7 @@ public sealed class ApiTokenAuthenticationHandler : AuthenticationHandler<Authen
             new Claim(ClaimTypes.Name, token.Name),
             new Claim("token_prefix", token.TokenPrefix)
         };
-        claims.AddRange(token.Scope
-            .Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(scope => new Claim("scope", scope)));
+        claims.AddRange(ApiTokenSecurity.ParseScopes(token.Scope).Select(scope => new Claim("scope", scope)));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, ApiTokenDefaults.AuthenticationScheme));
         return AuthenticateResult.Success(new AuthenticationTicket(principal, ApiTokenDefaults.AuthenticationScheme));
     }

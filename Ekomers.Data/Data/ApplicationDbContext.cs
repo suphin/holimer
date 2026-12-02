@@ -38,6 +38,8 @@ namespace Ekomers.Data
      
         public DbSet<TableMetadata> TableMetadata { get; set; }
         public DbSet<RptPivotReport> RptPivotReports { get; set; }
+        public DbSet<RptManualProduction> RptManualProductions { get; set; }
+        public DbSet<RptManualProductionHistory> RptManualProductionHistories { get; set; }
         public DbSet<Geojson> Geojson { get; set; }
         public DbSet<TtnSequence> TtnSequences { get; set; }
         public DbSet<MailNotificationUser> MailNotificationUsers { get; set; }
@@ -219,6 +221,7 @@ namespace Ekomers.Data
 		public DbSet<PrdRecipeItem> PrdRecipeItems { get; set; }
 		public DbSet<PrdRecipeCostScenario> PrdRecipeCostScenarios { get; set; }
 		public DbSet<PrdRecipeCostScenarioLine> PrdRecipeCostScenarioLines { get; set; }
+		public DbSet<PrdRecipeLaborRate> PrdRecipeLaborRates { get; set; }
 		public DbSet<PrdRecipeHistory> PrdRecipeHistories { get; set; }
 		public DbSet<PrdProductionPlanHeader> PrdProductionPlanHeaders { get; set; }
 		public DbSet<PrdProductionPlan> PrdProductionPlans { get; set; }
@@ -316,6 +319,7 @@ namespace Ekomers.Data
 		protected override void OnModelCreating(ModelBuilder modelBuilder)
 		{
 			base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<RptManualProduction>().HasOne<PrdRecipe>().WithMany().HasForeignKey(x => x.RecipeId).OnDelete(DeleteBehavior.Restrict);
 			Ekomers.Data.Services.FasonStockModel.Configure(modelBuilder);
 			modelBuilder.Entity<PurchaseRequestItem>().Property(x => x.Quantity).HasPrecision(18, 6);
 
@@ -697,6 +701,15 @@ namespace Ekomers.Data
 			modelBuilder.Entity<PrdRecipeVersion>().HasIndex(x => new { x.RecipeId, x.VersionNumber }).IsUnique();
 			modelBuilder.Entity<PrdRecipeItem>().HasIndex(x => new { x.RecipeVersionId, x.Sequence }).IsUnique();
 			modelBuilder.Entity<PrdRecipeItem>().Property(x => x.AlternativeGroupCode).HasMaxLength(50);
+			modelBuilder.Entity<PrdRecipeLaborRate>(entity =>
+			{
+				entity.ToTable("PrdRecipeLaborRate");
+				entity.HasIndex(x => new { x.RecipeId, x.UnitId, x.EffectiveAt });
+				entity.Property(x => x.UnitCostTry).HasPrecision(18, 6);
+				entity.Property(x => x.CreatedBy).HasMaxLength(256);
+				entity.HasOne<PrdRecipe>().WithMany().HasForeignKey(x => x.RecipeId).OnDelete(DeleteBehavior.Restrict);
+				entity.HasOne<PrdUnit>().WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
+			});
 			modelBuilder.Entity<PrdRecipeCostScenario>().HasIndex(x => x.ScenarioNumber).IsUnique();
 			modelBuilder.Entity<PrdRecipeCostScenario>().Property(x => x.ScenarioNumber).HasMaxLength(50);
 			modelBuilder.Entity<PrdRecipeCostScenario>().Property(x => x.Name).HasMaxLength(250);

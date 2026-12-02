@@ -15,10 +15,10 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-6">
     <div>
         <h2 class="font-weight-bolder mb-1">Dış API Anahtarları</h2>
-        <span class="text-muted">Dış sistemlere reçete maliyetlerini ve Logo cari kartlarını salt okunur sunun.</span>
+        <span class="text-muted">Dış sistemlere reçete maliyetlerini, Logo cari kartlarını ve satınalma fiyatlarını salt okunur sunun.</span>
     </div>
     <div class="d-flex align-items-center flex-wrap" style="gap:.75rem">
-        <span class="label label-lg label-light-success label-inline">Salt okunur · RecipeCosts.Read · LogoClients.Read</span>
+        <span class="label label-lg label-light-success label-inline">Salt okunur</span>
         <a asp-action="Test" class="btn btn-light-primary font-weight-bold"><i class="la la-flask"></i> API'yi Test Et</a>
     </div>
 </div>
@@ -52,6 +52,18 @@
                 <input type="date" name="ExpiresAt" min="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control" />
             </div>
             <div class="col-lg-3"><button class="btn btn-primary btn-block"><i class="la la-key"></i> Anahtar Oluştur</button></div>
+            <fieldset class="col-12 mt-4">
+                <legend class="font-weight-bold font-size-base">Okuma yetkileri</legend>
+                <div class="checkbox-inline">
+                    @foreach (var permission in ApiTokenDefaults.ReadPermissions)
+                    {
+                        <label class="checkbox">
+                            <input type="checkbox" name="SelectedScopes" value="@permission.Scope" checked="@permission.SelectedByDefault" />
+                            <span></span>@permission.Label
+                        </label>
+                    }
+                </div>
+            </fieldset>
         </form>
     </div>
 </div>
@@ -65,7 +77,12 @@
         <div class="api-endpoint mb-3"><strong>GET</strong> <code>/api/v1/recipe-costs?productCode=152MM.01.02.001</code><div class="text-muted small mt-1">Belirli ürünü içeren maliyet çalışmalarını listeler.</div></div>
         <div class="api-endpoint mb-3"><strong>GET</strong> <code>/api/v1/recipe-costs/calculations/123</code><div class="text-muted small mt-1">Maliyet çalışmasını ürün satırlarıyla getirir.</div></div>
         <div class="api-endpoint mb-3"><strong>GET</strong> <code>/api/v1/recipe-costs/products/152MM.01.02.001</code><div class="text-muted small mt-1">Ürünün en güncel kaydedilmiş maliyetini getirir.</div></div>
-        <div class="api-endpoint"><strong>GET</strong> <code>/api/v1/logo-clients?firmNumber=100&amp;page=1&amp;pageSize=100</code><div class="text-muted small mt-1">Verilen Logo firma numarasındaki aktif cari kartları listeler. <code>search</code> ve <code>includePassive</code> parametreleri isteğe bağlıdır.</div></div>
+        <div class="api-endpoint mb-3"><strong>GET</strong> <code>/api/v1/logo-clients?firmNumber=100&amp;page=1&amp;pageSize=100</code><div class="text-muted small mt-1">Verilen Logo firma numarasındaki aktif cari kartları listeler. <code>search</code> ve <code>includePassive</code> parametreleri isteğe bağlıdır.</div></div>
+        <div class="api-endpoint">
+            <strong>GET</strong> <code>/api/v1/logo-purchase-prices?page=1&amp;pageSize=100</code>
+            <div class="text-muted small mt-1">Logo 104 firmasında kodu 1 ile başlayan malzemelerin alış fatura satırlarını en yeni faturadan başlayarak listeler. <code>LogoPurchasePrices.Read</code> yetkisi gerekir.</div>
+            <div class="text-muted small mt-1"><code>materialCode</code> tam kodu, <code>startDate</code> ve <code>endDate</code> dahil tarih aralığını filtreler (yyyy-AA-gg). <code>netUnitPriceTry</code>, KDV hariç satır matrahının fatura miktarına bölünmesiyle hesaplanır.</div>
+        </div>
     </div>
 </div>
 
@@ -91,7 +108,8 @@
                         <td>@(token.LastUsedAt?.ToString("dd.MM.yyyy HH:mm") ?? "-")<div class="text-muted small">@token.LastUsedIp</div></td>
                         <td>@token.UseCount.ToString("N0")</td>
                         <td><span class="label @(token.IsEnabled ? "label-light-success" : "label-light-danger") label-inline">@(token.IsEnabled ? "Aktif" : "Pasif")</span></td>
-                        <td class="text-right">
+                        <td class="text-right text-nowrap">
+                            <a asp-action="Duzenle" asp-route-id="@token.Id" class="btn btn-sm btn-light-primary">Düzenle</a>
                             @if (token.IsEnabled)
                             {
                                 <form asp-action="IptalEt" method="post" class="d-inline" onsubmit="return confirm('Bu API anahtarı iptal edilsin mi? İşlem geri alınamaz.');">

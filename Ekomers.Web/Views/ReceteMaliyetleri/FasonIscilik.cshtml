@@ -1,0 +1,67 @@
+@using System.Globalization
+@model Ekomers.Models.ViewModels.Production.RecipeLaborCostVM
+@{
+    ViewData["Title"] = "Reçete Fason İşçilik";
+    var culture = CultureInfo.GetCultureInfo("tr-TR");
+}
+
+<div class="card card-custom">
+    <div class="card-header flex-wrap py-3">
+        <div class="card-title">
+            <h3 class="card-label">
+                Reçete Fason İşçilik
+                <span class="d-block text-muted pt-2 font-size-sm">Reçeteye üretim birimi başına fason işçilik maliyeti tanımlayın.</span>
+            </h3>
+        </div>
+        <div class="card-toolbar">
+            <a asp-controller="ProductionRecipe" asp-action="Index" class="btn btn-light mr-2">Reçeteler</a>
+            <a asp-action="Index" class="btn btn-light-primary">Reçete Maliyet Hesabı</a>
+        </div>
+    </div>
+    <div class="card-body">
+        @if (TempData["error"] is string error)
+        {
+            <div class="alert alert-light-danger" role="alert">@error</div>
+        }
+        @if (TempData["success"] is string success)
+        {
+            <div class="alert alert-light-success" role="status">@success</div>
+        }
+
+        <form asp-action="FasonIscilik" method="get" class="row align-items-end mb-5">
+            <div class="col-lg-8">
+                <label asp-for="RecipeId">Reçete</label>
+                <select asp-for="RecipeId" asp-items="Model.Recipes" class="form-control kt_select2" required>
+                    <option value="">Reçete veya ürün adıyla arayın</option>
+                </select>
+            </div>
+            <div class="col-lg-4 mt-3 mt-lg-0">
+                <button type="submit" class="btn btn-light-primary">Maliyeti Aç</button>
+            </div>
+        </form>
+
+        @if (Model.RecipeId.HasValue)
+        {
+            <form asp-action="FasonIscilikKaydet" method="post" class="border-top pt-5">
+                <input type="hidden" name="recipeId" value="@Model.RecipeId" />
+                <input type="hidden" name="unitId" value="@Model.UnitId" />
+                <div class="row">
+                    <div class="col-lg-6 form-group">
+                        <label for="unitCost">Fason işçilik (KDV hariç TL / @Model.UnitName)</label>
+                        <input id="unitCost" name="unitCost" type="text" inputmode="decimal" class="form-control"
+                               value="@Model.UnitCostTry?.ToString("0.######", culture)" placeholder="Örn. 2,50"
+                               maxlength="20" required aria-describedby="laborCostHelp" />
+                        <small id="laborCostHelp" class="form-text text-muted">
+                            Bir @Model.UnitName için geçerli tutarı girin. Fason işçilik uygulanmıyorsa 0 girin.
+                        </small>
+                    </div>
+                </div>
+                @if (Model.EffectiveAt.HasValue)
+                {
+                    <p class="text-muted">Geçerli tutar @Model.EffectiveAt.Value.ToString("dd.MM.yyyy HH:mm") tarihinde girildi.</p>
+                }
+                <button type="submit" class="btn btn-primary">Maliyeti Kaydet</button>
+            </form>
+        }
+    </div>
+</div>

@@ -9,7 +9,7 @@ namespace Ekomers.Web.Controllers.Api;
 
 [ApiController]
 [Route("api/v1/logo-clients")]
-[Authorize(AuthenticationSchemes = ApiTokenDefaults.AuthenticationScheme, Policy = "LogoClientsApiRead")]
+[Authorize(AuthenticationSchemes = ApiTokenDefaults.AuthenticationScheme, Policy = ApiTokenDefaults.LogoClientsReadPolicy)]
 [ServiceFilter(typeof(ApiRequestAuditFilter))]
 public sealed class LogoClientsApiController : ControllerBase
 {

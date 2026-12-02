@@ -1,0 +1,110 @@
+@model Ekomers.Models.ViewModels.Purchasing.PurchaseOrderItemsVM
+@using Ekomers.Models.ViewModels.Purchasing
+@{
+    ViewData["Title"] = "Satınalma Sipariş Kalemleri";
+    var tr = CultureInfo.GetCultureInfo("tr-TR");
+    string PageLink(int page) => Url.Action("SiparisKalemleri", new {
+        Model.Product, Model.Supplier, Model.OrderNumber, Model.Status,
+        startDate = Model.StartDate?.ToString("yyyy-MM-dd"),
+        endDate = Model.EndDate?.ToString("yyyy-MM-dd"), page
+    })!;
+}
+<style>
+    .purchase-order-items .table { min-width: 1180px; }
+    .purchase-order-items .table td { vertical-align: middle; }
+    .purchase-order-items .item-name { min-width: 210px; max-width: 310px; overflow-wrap: anywhere; }
+    .purchase-order-items .supplier-name { min-width: 180px; max-width: 260px; overflow-wrap: anywhere; }
+    .purchase-order-items .summary { border: 1px solid #e5ece9; border-radius: .65rem; padding: 1rem 1.25rem; height: 100%; }
+</style>
+<div class="purchase-order-items">
+    <div class="card card-custom mb-5">
+        <div class="card-header">
+            <div class="card-title"><h3 class="card-label">Satınalma Sipariş Kalemleri<span class="d-block text-muted pt-2 font-size-sm">Siparişi verilen her ürün ayrı satırda; tarihe, tedarikçiye ve ürüne göre takip</span></h3></div>
+            <div class="card-toolbar"><a asp-action="Siparisler" class="btn btn-sm btn-light-primary">Sipariş Listesi</a></div>
+        </div>
+        <div class="card-body">
+            <form asp-action="SiparisKalemleri" method="get">
+                <div asp-validation-summary="All" class="text-danger mb-4" role="alert"></div>
+                <div class="row">
+                    <div class="col-lg-4 form-group"><label asp-for="Product"></label><input asp-for="Product" class="form-control" maxlength="100" placeholder="Ürün kodu veya adı" /></div>
+                    <div class="col-lg-4 form-group"><label asp-for="Supplier"></label><input asp-for="Supplier" class="form-control" maxlength="100" placeholder="Firma kodu veya unvanı" /></div>
+                    <div class="col-lg-4 form-group"><label asp-for="OrderNumber"></label><input asp-for="OrderNumber" class="form-control" maxlength="100" placeholder="Sipariş numarası" /></div>
+                    <div class="col-md-4 form-group"><label asp-for="StartDate"></label><input asp-for="StartDate" type="date" class="form-control" /></div>
+                    <div class="col-md-4 form-group"><label asp-for="EndDate"></label><input asp-for="EndDate" type="date" class="form-control" /></div>
+                    <div class="col-md-4 form-group"><label asp-for="Status"></label><select asp-for="Status" class="form-control">
+                        <option value="">Tüm durumlar (iptal hariç)</option>
+                        @foreach (var status in Enum.GetValues<PurPurchaseOrderLineStatus>())
+                        {
+                            <option value="@status">@status.ToTurkish()</option>
+                        }
+                    </select></div>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center">
+                    <span class="text-muted mb-3 mr-3">Tarih aralığı sipariş tarihine uygulanır.</span>
+                    <div class="mb-3"><a asp-action="SiparisKalemleri" class="btn btn-light mr-2">Temizle</a><button type="submit" class="btn btn-primary">Listele</button></div>
+                </div>
+            </form>
+        </div>
+    </div>
+    @if (ViewData.ModelState.IsValid)
+    {
+        <div class="card card-custom mb-5">
+            <div class="card-body py-5">
+                <div class="row">
+                    <div class="col-md-4 col-xl-3 mb-3"><div class="summary"><span class="text-muted">Filtrelenen sipariş / ürün satırı</span><div class="font-size-h3 font-weight-bold mt-2">@Model.OrderCount.ToString("N0", tr) / @Model.TotalCount.ToString("N0", tr)</div></div></div>
+                    @foreach (var total in Model.Totals)
+                    {
+                        <div class="col-md-4 col-xl-3 mb-3"><div class="summary"><span class="text-muted">@total.CurrencyCode · KDV hariç toplam</span><div class="font-size-h4 font-weight-bold mt-2">@total.NetTotal.ToString("N2", tr) @total.CurrencyCode</div><small class="d-block text-muted mt-2">KDV: @total.TaxTotal.ToString("N2", tr) · KDV dahil: @total.GrandTotal.ToString("N2", tr)</small></div></div>
+                    }
+                </div>
+                <div class="text-muted font-size-sm">Toplamlar tüm filtrelenmiş satırları kapsar. Farklı para birimleri ayrı gösterilir.</div>
+            </div>
+        </div>
+        <div class="card card-custom">
+            <div class="card-header"><div class="card-title"><h3 class="card-label">Sipariş Verilen Ürünler<span class="d-block text-muted pt-2 font-size-sm">En yeni siparişten eskiye · Miktarlar sipariş birimindedir</span></h3></div></div>
+            <div class="card-body">
+                @if (Model.Items.Count == 0)
+                {
+                    <div class="alert alert-light-primary mb-0">Seçilen filtrelere uygun sipariş kalemi bulunamadı.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-head-custom table-hover">
+                            <thead><tr><th scope="col">Tarih / Sipariş</th><th scope="col">Tedarikçi</th><th scope="col">Ürün</th><th scope="col" class="text-right">Miktar</th><th scope="col" class="text-right">Teslim Alınan / Kalan</th><th scope="col" class="text-right">Net Birim Fiyat</th><th scope="col" class="text-right">Tutar (KDV Hariç)</th><th scope="col">Durum</th><th scope="col" class="text-right">Detay</th></tr></thead>
+                            <tbody>
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr>
+                                        <td class="text-nowrap">@item.OrderDate.ToString("dd.MM.yyyy")<a asp-action="SiparisDetay" asp-route-id="@item.OrderId" class="d-block mt-2">@item.OrderNumber</a><small class="text-muted">Satır @item.Sequence</small></td>
+                                        <td class="supplier-name"><strong>@item.SupplierCode</strong><div class="text-muted mt-1">@item.SupplierName</div></td>
+                                        <td class="item-name"><strong>@item.MaterialCode</strong><div class="text-muted mt-1">@item.MaterialName</div></td>
+                                        <td class="text-right text-nowrap font-weight-bold">@item.OrderedQuantity.ToString("#,##0.######", tr) @item.Unit</td>
+                                        <td class="text-right text-nowrap">@item.ReceivedQuantity.ToString("#,##0.######", tr) @item.Unit<small class="d-block text-muted mt-1">Kalan: @item.RemainingQuantity.ToString("#,##0.######", tr) @item.Unit</small></td>
+                                        <td class="text-right text-nowrap">@item.NetUnitPrice.ToString("N6", tr) @item.CurrencyCode</td>
+                                        <td class="text-right text-nowrap"><strong>@item.NetTotal.ToString("N2", tr) @item.CurrencyCode</strong><small class="d-block text-muted mt-1">KDV dahil: @item.GrandTotal.ToString("N2", tr) @item.CurrencyCode</small></td>
+                                        <td><span class="label label-inline @(item.Status == PurPurchaseOrderLineStatus.Cancelled ? "label-light-danger" : item.Status == PurPurchaseOrderLineStatus.Received ? "label-light-success" : "label-light-primary")">@item.Status.ToTurkish()</span></td>
+                                        <td class="text-right"><a asp-action="SiparisDetay" asp-route-id="@item.OrderId" class="btn btn-sm btn-light-primary text-nowrap" aria-label="@($"{item.OrderNumber} sipariş detayını aç")">Detay</a></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <nav class="d-flex flex-wrap justify-content-between align-items-center mt-4" aria-label="Sipariş kalemleri sayfaları">
+                        <span class="text-muted mb-3">@(((Model.Page - 1) * PurchaseOrderItemsVM.PageSize + 1).ToString("N0", tr))–@(((Model.Page - 1) * PurchaseOrderItemsVM.PageSize + Model.Items.Count).ToString("N0", tr)) / @Model.TotalCount.ToString("N0", tr) satır · Sayfa @Model.Page / @Model.PageCount</span>
+                        <div class="mb-3">
+                            @if (Model.Page > 1)
+                            {
+                                <a href="@PageLink(1)" class="btn btn-sm btn-light mr-2">İlk</a><a href="@PageLink(Model.Page - 1)" class="btn btn-sm btn-light mr-2">Önceki</a>
+                            }
+                            @if (Model.Page < Model.PageCount)
+                            {
+                                <a href="@PageLink(Model.Page + 1)" class="btn btn-sm btn-light-primary mr-2">Sonraki</a><a href="@PageLink(Model.PageCount)" class="btn btn-sm btn-light">Son</a>
+                            }
+                        </div>
+                    </nav>
+                }
+            </div>
+        </div>
+    }
+</div>

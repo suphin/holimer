@@ -17,7 +17,7 @@ public sealed class RawMaterialConsumptionService(ApplicationDbContext context)
 
     public async Task<List<RawMaterialConsumptionLotVM>> LoadLotsAsync(int warehouseId, CancellationToken ct)
     {
-        var rows = await ProductionStockLotReader.LoadAsync(context, warehouseId, ct, rawMaterialsOnly: true);
+        var rows = await ProductionStockLotReader.LoadAsync(context, warehouseId, ct);
         return rows.Select(first =>
         {
             var balance = new RawMaterialConsumptionLotVM
@@ -45,7 +45,7 @@ public sealed class RawMaterialConsumptionService(ApplicationDbContext context)
         var lines = new List<PrdInventoryDocumentLine>();
         foreach (var input in selected)
         {
-            if (!input.StockLotId.HasValue || !lots.TryGetValue(input.StockLotId.Value, out var lot)) throw new InvalidOperationException($"{lines.Count + 1}. satırda bu depoya ait aktif hammadde lotu seçiniz.");
+            if (!input.StockLotId.HasValue || !lots.TryGetValue(input.StockLotId.Value, out var lot)) throw new InvalidOperationException($"{lines.Count + 1}. satırda bu depoya ait bir malzeme lotu seçiniz.");
             if (!lot.CanConsume) throw new InvalidOperationException($"{lot.MaterialCode} / {lot.LotNumber}: {lot.BlockReason ?? "Kullanılabilir stok yok."}");
             if (!TryQuantity(input.Quantity, out var quantity) || quantity > lot.AvailableQuantity) throw new InvalidOperationException($"{lot.MaterialCode} / {lot.LotNumber}: miktar sıfırdan büyük olmalı ve kullanılabilir {lot.AvailableQuantity:0.######} {lot.Unit} miktarını aşmamalıdır.");
             if (input.Notes?.Length > 250) throw new InvalidOperationException("Satır notu en fazla 250 karakter olabilir.");

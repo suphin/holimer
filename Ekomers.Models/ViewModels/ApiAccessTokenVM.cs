@@ -4,18 +4,33 @@ namespace Ekomers.Models.ViewModels;
 
 public sealed class ApiAccessTokenManagementVM
 {
-    public ApiAccessTokenCreateVM Form { get; set; } = new();
     public List<ApiAccessTokenRowVM> Tokens { get; set; } = [];
     public string? NewToken { get; set; }
 }
 
-public sealed class ApiAccessTokenCreateVM
+public class ApiAccessTokenFormVM
 {
     [Required(ErrorMessage = "Anahtar adı zorunludur."), StringLength(100)]
     public string Name { get; set; } = string.Empty;
 
     [DataType(DataType.Date)]
     public DateTime? ExpiresAt { get; set; }
+
+    public string[] SelectedScopes { get; set; } = [];
+}
+
+public sealed class ApiAccessTokenEditInputVM : ApiAccessTokenFormVM
+{
+    [Required]
+    public long? Version { get; set; }
+}
+
+public sealed class ApiAccessTokenEditVM
+{
+    public int Id { get; set; }
+    public string TokenPrefix { get; set; } = string.Empty;
+    public bool IsRevoked { get; set; }
+    public ApiAccessTokenEditInputVM Input { get; set; } = new();
 }
 
 public sealed class ApiAccessTokenRowVM
