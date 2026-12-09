@@ -1,0 +1,157 @@
+@model Ekomers.Models.ViewModels.Profitability.AccountingExpenseManagementVM
+@using Ekomers.Models.Entity.Profitability
+@{
+    var edit = ReportPermissions.CanAccess(User, ReportPermissions.MuhasebeGiderleriYonet);
+    var s = Model.Summary;
+    string Behavior(RptExpenseBehavior value) => value == RptExpenseBehavior.Fixed ? "Sabit" : value == RptExpenseBehavior.Variable ? "Değişken" : "Hariç";
+    string Stage(RptExpenseStage value) => value == RptExpenseStage.Financing ? "Finansman" : "İşletme";
+}
+<div data-expense-period data-start-date="@s.StartDate.ToString("yyyy-MM-dd")" data-end-date="@s.EndDate.ToString("yyyy-MM-dd")">
+    <div class="card card-custom mb-5">
+        <div class="card-header flex-wrap py-3">
+            <div class="card-title"><h3 class="card-label">Muhasebe Gider Grupları<span class="d-block text-muted pt-2 font-size-sm">Logo 100 / 01 · Gider grupları ve tarihli hesap eşleştirmeleri</span></h3></div>
+            <div class="card-toolbar">
+                <a asp-action="Panel" asp-route-startDate="@s.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@s.EndDate.ToString("yyyy-MM-dd")" class="btn btn-sm btn-light-primary mr-2 mb-2">Yönetici Gider Paneli →</a>
+                @if (ReportPermissions.CanAccess(User, ReportPermissions.SatisKarlilik))
+                { <a asp-controller="SatisKarlilik" asp-action="Index" asp-route-startDate="@s.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@s.EndDate.ToString("yyyy-MM-dd")" class="btn btn-sm btn-light mb-2">Kârlılık Raporuna Dön</a> }
+            </div>
+        </div>
+        <div class="card-body py-4">
+            <form asp-action="Index" method="get" data-expense-query data-expense-form-key="period" class="row align-items-end">
+                <div class="col-md-4 form-group mb-2"><label for="expenseStartDate">Başlangıç</label><input id="expenseStartDate" type="date" name="startDate" value="@s.StartDate.ToString("yyyy-MM-dd")" class="form-control" required /></div>
+                <div class="col-md-4 form-group mb-2"><label for="expenseEndDate">Bitiş</label><input id="expenseEndDate" type="date" name="endDate" value="@s.EndDate.ToString("yyyy-MM-dd")" class="form-control" required /></div>
+                <div class="col-md-4 form-group mb-2"><button class="btn btn-primary">Hesapları Getir</button></div>
+                <div class="col-12"><div class="expense-form-feedback mt-3" role="status" data-expense-feedback hidden></div></div>
+            </form>
+        </div>
+    </div>
+    <div class="expense-tabs mb-4" role="tablist" aria-label="Muhasebe gider yönetimi bölümleri">
+        <button type="button" id="expense-tab-summary" role="tab" aria-controls="expense-panel-summary" aria-selected="true" data-expense-tab="summary" class="expense-tab active">Özet</button>
+        <button type="button" id="expense-tab-groups" role="tab" aria-controls="expense-panel-groups" aria-selected="false" tabindex="-1" data-expense-tab="groups" class="expense-tab">Gider Grupları <span>@Model.Groups.Count</span></button>
+        <button type="button" id="expense-tab-accounts" role="tab" aria-controls="expense-panel-accounts" aria-selected="false" tabindex="-1" data-expense-tab="accounts" class="expense-tab">Hesap Eşleştirme <span>@s.Accounts.Count</span></button>
+        <button type="button" id="expense-tab-rules" role="tab" aria-controls="expense-panel-rules" aria-selected="false" tabindex="-1" data-expense-tab="rules" class="expense-tab">Tarihli Kurallar <span>@Model.Rules.Count</span></button>
+        @if (edit) { <button type="button" id="expense-tab-presets" role="tab" aria-controls="expense-panel-presets" aria-selected="false" tabindex="-1" data-expense-tab="presets" class="expense-tab">Hazır Kategoriler</button> }
+    </div>
+    <section id="expense-panel-summary" class="expense-tab-panel" role="tabpanel" aria-labelledby="expense-tab-summary" tabindex="0" data-expense-panel="summary">
+        <div class="card card-custom"><div class="card-header"><div class="card-title"><h3 class="card-label">Dönem Özeti</h3></div></div><div class="card-body">
+            <div class="row">
+                <div class="col-md-6 col-xl-3 mb-4"><div class="expense-summary"><span class="text-muted">İşletme Sabit / Değişken</span><strong>@s.OperatingFixed.ToString("N2") / @s.OperatingVariable.ToString("N2") ₺</strong></div></div>
+                <div class="col-md-6 col-xl-3 mb-4"><div class="expense-summary"><span class="text-muted">Finansman Sabit / Değişken</span><strong>@s.FinancingFixed.ToString("N2") / @s.FinancingVariable.ToString("N2") ₺</strong></div></div>
+                <div class="col-md-6 col-xl-3 mb-4"><div class="expense-summary"><span class="text-muted">Sınıflandırılmamış Hesap / Tutar</span><strong class="text-warning">@s.UnmappedAccountCount / @s.UnmappedAmount.ToString("N2") ₺</strong></div></div>
+                <div class="col-md-6 col-xl-3 mb-4"><div class="expense-summary"><span class="text-muted">İnceleme / Hariç Hareket</span><strong>@s.ReviewMovementCount / @s.ExcludedMovementCount</strong></div></div>
+            </div>
+            <div class="alert alert-light-info mb-0">Gider tutarları Logo muhasebe hareketlerinden okunur; bu ekranda tutar girilmez. Portalda gider grupları ve tarihli hesap eşleştirmeleri saklanır.
+                <div class="mt-2">Doğrulanan fiş türü <strong>4</strong> işlenir. Diğer fiş türleri inceleme bekler. İptal, hammadde/ambalaj ve bağlantı/yansıtma/fark hesapları dışarıda kalır. Yansıtma karşı hesabı bulunan fişin tamamı gider hesabında hariç tutulur; normal düzeltme/iade alacakları düşülür.</div>
+            </div>
+        </div></div>
+    </section>
+    <section id="expense-panel-groups" class="expense-tab-panel" role="tabpanel" aria-labelledby="expense-tab-groups" tabindex="0" data-expense-panel="groups" hidden>
+        @if (edit)
+        {
+            <div class="card card-custom mb-5"><div class="card-header"><div class="card-title"><h3 class="card-label">Gider Grubu Oluştur</h3></div></div><div class="card-body">
+                <form asp-action="GrupKaydet" method="post" data-expense-save data-expense-form-key="create-group"><partial name="_PeriodFields" model="s" />
+                    <div class="row align-items-end">
+                        <div class="col-md-4 form-group"><label for="newExpenseName">Grup Adı</label><input id="newExpenseName" name="Name" class="form-control" maxlength="150" placeholder="Örn. Fabrika kira gideri" required /></div>
+                        <div class="col-md-2 form-group"><label for="newExpenseBehavior">Tür</label><select id="newExpenseBehavior" name="Behavior" class="form-control" required><option value="" selected disabled>Seçiniz</option><option value="1">Sabit</option><option value="2">Değişken</option><option value="0">Hariç</option></select></div>
+                        <div class="col-md-2 form-group"><label for="newExpenseStage">Aşama</label><select id="newExpenseStage" name="Stage" class="form-control"><option value="1">İşletme</option><option value="2">Finansman</option></select></div>
+                        <div class="col-md-4 form-group"><label for="newExpenseNotes">Açıklama</label><input id="newExpenseNotes" name="Notes" maxlength="500" class="form-control" /></div>
+                    </div>
+                    <button class="btn btn-primary">Grup Ekle</button><div class="expense-form-feedback mt-3" role="status" data-expense-feedback hidden></div>
+                </form>
+            </div></div>
+        }
+        <div class="card card-custom"><div class="card-header"><div class="card-title"><h3 class="card-label">Gider Grupları (@Model.Groups.Count)</h3></div></div><div class="card-body">
+            <label for="expenseGroupSearch">Gider grubu ara</label><input id="expenseGroupSearch" data-expense-search="groups" type="search" class="form-control mb-4" placeholder="Grup adı, sabit/değişken veya aşama" />
+            @if (Model.Groups.Count == 0) { <p>Henüz grup yok. Önce gruplarınızı tanımlayınız.</p> }
+            @foreach (var g in Model.Groups)
+            {
+                <div data-expense-search-row="groups" data-search-text="@($"{g.Name} {Behavior(g.Behavior)} {Stage(g.Stage)} {g.Notes}")">
+                    @if (edit)
+                    {
+                        <form asp-action="GrupKaydet" method="post" class="expense-edit-row border rounded p-4 mb-3" data-expense-save data-expense-form-key="group-@g.ID"><partial name="_PeriodFields" model="s" /><input type="hidden" name="id" value="@g.ID" />
+                            <div class="row align-items-end">
+                                <div class="col-md-4 form-group"><label for="group-name-@g.ID">Ad</label><input id="group-name-@g.ID" name="Name" value="@g.Name" maxlength="150" class="form-control" required /></div>
+                                <div class="col-md-2 form-group"><label for="group-behavior-@g.ID">Tür</label><select id="group-behavior-@g.ID" name="Behavior" class="form-control"><option value="1" selected="@(g.Behavior == RptExpenseBehavior.Fixed)">Sabit</option><option value="2" selected="@(g.Behavior == RptExpenseBehavior.Variable)">Değişken</option><option value="0" selected="@(g.Behavior == RptExpenseBehavior.Excluded)">Hariç</option></select></div>
+                                <div class="col-md-2 form-group"><label for="group-stage-@g.ID">Aşama</label><select id="group-stage-@g.ID" name="Stage" class="form-control"><option value="1" selected="@(g.Stage == RptExpenseStage.Operating)">İşletme</option><option value="2" selected="@(g.Stage == RptExpenseStage.Financing)">Finansman</option></select></div>
+                                <div class="col-md-4 form-group"><label for="group-notes-@g.ID">Not</label><input id="group-notes-@g.ID" name="Notes" value="@g.Notes" maxlength="500" class="form-control" /></div>
+                            </div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center"><small class="text-muted mr-3 mb-2">Hesap bağlandıktan sonra tür/aşama değişmez.</small><div class="expense-actions mb-2"><button class="btn btn-sm btn-light-primary">Güncelle</button><button type="submit" class="btn btn-sm btn-light-danger" formaction="@Url.Action("GrupSil")" formnovalidate data-confirm="Kullanılmayan grup arşivlensin mi?">Sil</button></div></div>
+                            <div class="expense-form-feedback mt-3" role="status" data-expense-feedback hidden></div>
+                        </form>
+                    }
+                    else { <div class="border-bottom py-3">@g.Name · @Behavior(g.Behavior) · @Stage(g.Stage)</div> }
+                </div>
+            }
+            <div class="text-muted" data-expense-search-empty="groups" hidden>Aramaya uygun gider grubu bulunamadı.</div>
+        </div></div>
+    </section>
+    <section id="expense-panel-accounts" class="expense-tab-panel" role="tabpanel" aria-labelledby="expense-tab-accounts" tabindex="0" data-expense-panel="accounts" hidden>
+        <div class="card card-custom"><div class="card-header"><div class="card-title"><h3 class="card-label">Muhasebe Hesaplarını Sınıflandır</h3></div></div><div class="card-body">
+            @if (edit)
+            {
+                <form id="expenseMappingForm" asp-action="HesaplariBagla" method="post" class="border rounded p-4 mb-4" data-expense-save data-expense-form-key="mapping"><partial name="_PeriodFields" model="s" />
+                    <div class="row align-items-end">
+                        <div class="col-md-4 form-group"><label for="expenseMappingGroup">Seçilen Hesapların Gider Grubu</label><select id="expenseMappingGroup" name="ExpenseGroupId" class="form-control" data-expense-group-select required><option value="">Grup seçiniz</option>@foreach (var g in Model.Groups.Where(x => x.IsActive != false)) { <option value="@g.ID">@g.Name · @Behavior(g.Behavior) · @Stage(g.Stage)</option> }</select></div>
+                        <div class="col-md-3 form-group"><label for="expenseMappingFrom">Geçerlilik Başlangıcı</label><input id="expenseMappingFrom" name="ValidFrom" type="date" value="@(new DateTime(s.StartDate.Year, 1, 1).ToString("yyyy-MM-dd"))" class="form-control" required /></div>
+                        <div class="col-md-3 form-group"><label for="expenseMappingTo">Bitiş (isteğe bağlı)</label><input id="expenseMappingTo" name="ValidTo" type="date" class="form-control" /></div>
+                        <div class="col-md-2 form-group"><button class="btn btn-primary">Seçilenleri Bağla</button></div>
+                    </div>
+                    <input name="Notes" class="form-control mb-2" maxlength="500" placeholder="Sınıflandırma gerekçesi / not" aria-label="Sınıflandırma gerekçesi" />
+                    <small>Yalnızca tam hesap kodu bağlanır; alt hesaplara otomatik yayılmaz. Önceki açık dönem yeni başlangıçtan önce kapatılır; sonraki dönemler korunur.</small>
+                    <div class="expense-form-feedback mt-3" role="status" data-expense-feedback hidden></div>
+                </form>
+            }
+            <label for="expenseAccountSearch">Hesap Kodu / Adı Ara</label><input id="expenseAccountSearch" data-expense-search="accounts" type="search" class="form-control mb-3" placeholder="Örn. 730 veya kira" />
+            @if (edit) { <div class="text-muted mb-3" data-expense-selection-count>0 hesap seçildi</div> }
+            <div class="table-responsive" data-expense-scroll="accounts"><table class="table table-separate table-head-custom"><thead><tr><th>@if (edit) { <input type="checkbox" id="expenseSelectVisible" aria-label="Görünen bağlanabilir hesapları seç" /> }</th><th>Hesap / Ad</th><th class="text-right">Borç</th><th class="text-right">Alacak</th><th class="text-right">Ham Net</th><th class="text-right">Dahil Tutar</th><th>Grup / Kontrol</th><th></th></tr></thead><tbody>
+                @foreach (var a in s.Accounts)
+                {
+                    <tr data-expense-search-row="accounts" data-search-text="@(a.AccountCode + " " + a.AccountName)"><td>@if (edit && a.CanMap) { <input type="checkbox" form="expenseMappingForm" name="AccountCodes" value="@a.AccountCode" aria-label="@($"{a.AccountCode} hesabını seç")" /> }</td>
+                        <td class="expense-account-name"><strong>@a.AccountCode</strong><div>@a.AccountName</div><small class="text-muted">@a.MovementCount hareket</small></td><td class="text-right">@a.Debit.ToString("N2")</td><td class="text-right">@a.Credit.ToString("N2")</td><td class="text-right">@a.Net.ToString("N2")</td><td class="text-right font-weight-bold">@a.IncludedAmount.ToString("N2")</td><td>@a.Classification @if (a.ProtectedReason != null) { <div class="text-muted">@a.ProtectedReason</div> }</td><td><a target="_blank" rel="noopener" asp-action="Hareketler" asp-route-accountCode="@a.AccountCode" asp-route-startDate="@s.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@s.EndDate.ToString("yyyy-MM-dd")" class="btn btn-sm btn-light">Hareketler</a></td>
+                    </tr>
+                }
+                @if (s.Accounts.Count == 0) { <tr><td colspan="8">Seçilen dönemde 700'lü hesap hareketi bulunamadı.</td></tr> }
+            </tbody></table></div>
+            <div class="text-muted" data-expense-search-empty="accounts" hidden>Aramaya uygun hesap bulunamadı.</div>
+        </div></div>
+    </section>
+    <section id="expense-panel-rules" class="expense-tab-panel" role="tabpanel" aria-labelledby="expense-tab-rules" tabindex="0" data-expense-panel="rules" hidden>
+        <div class="card card-custom"><div class="card-header"><div class="card-title"><h3 class="card-label">Tarihli Hesap Kuralları (@Model.Rules.Count)</h3></div></div><div class="card-body">
+            <label for="expenseRuleSearch">Hesap kodu / adı veya gider grubu ara</label><input id="expenseRuleSearch" data-expense-search="rules" type="search" class="form-control mb-4" placeholder="Örn. 730.10 veya personel" />
+            @if (Model.Rules.Count == 0) { <p>Henüz tarihli hesap kuralı yok.</p> }
+            @foreach (var rule in Model.Rules)
+            {
+                <div data-expense-search-row="rules" data-search-text="@($"{rule.AccountCode} {rule.AccountName} {rule.GroupName}")">
+                    @if (edit)
+                    {
+                        <form asp-action="KuralDuzenle" method="post" class="expense-edit-row border rounded p-4 mb-3" data-expense-save data-expense-form-key="rule-@rule.Id"><partial name="_PeriodFields" model="s" /><input type="hidden" name="id" value="@rule.Id" />
+                            <div class="row align-items-end">
+                                <div class="col-lg-3 form-group expense-account-name"><strong>@rule.AccountCode</strong><div class="text-muted mt-1">@(string.IsNullOrWhiteSpace(rule.AccountName) ? "Logo hesap adı bulunamadı" : rule.AccountName)</div></div>
+                                <div class="col-lg-3 col-md-4 form-group"><label for="rule-group-@rule.Id">Grup</label><select id="rule-group-@rule.Id" name="expenseGroupId" class="form-control" data-expense-group-select required>@foreach (var g in Model.Groups) { <option value="@g.ID" selected="@(rule.ExpenseGroupId == g.ID)" disabled="@(g.IsActive == false)">@g.Name</option> }</select></div>
+                                <div class="col-lg-2 col-md-4 form-group"><label for="rule-from-@rule.Id">Başlangıç</label><input id="rule-from-@rule.Id" name="validFrom" value="@rule.ValidFrom.ToString("yyyy-MM-dd")" type="date" class="form-control" required /></div>
+                                <div class="col-lg-2 col-md-4 form-group"><label for="rule-to-@rule.Id">Bitiş</label><input id="rule-to-@rule.Id" name="validTo" value="@rule.ValidTo?.ToString("yyyy-MM-dd")" type="date" class="form-control" /></div>
+                                <div class="col-lg-2 form-group expense-actions"><button class="btn btn-sm btn-light-primary">Güncelle</button><button class="btn btn-sm btn-light-danger" formaction="@Url.Action("KuralSil")" formnovalidate data-confirm="Kural arşivlensin mi? Geçmiş rapor sınıflandırması etkilenebilir.">Sil</button></div>
+                            </div>
+                            <div class="expense-form-feedback" role="status" data-expense-feedback hidden></div>
+                        </form>
+                    }
+                    else { <div class="border-bottom py-3"><strong>@rule.AccountCode</strong> · @rule.AccountName<div class="text-muted">@rule.GroupName · @rule.ValidFrom.ToString("dd.MM.yyyy") – @(rule.ValidTo?.ToString("dd.MM.yyyy") ?? "Açık")</div></div> }
+                </div>
+            }
+            <div class="text-muted" data-expense-search-empty="rules" hidden>Aramaya uygun hesap kuralı bulunamadı.</div>
+        </div></div>
+    </section>
+    @if (edit)
+    {
+        <section id="expense-panel-presets" class="expense-tab-panel" role="tabpanel" aria-labelledby="expense-tab-presets" tabindex="0" data-expense-panel="presets" hidden>
+            <div class="card card-custom"><div class="card-header"><div class="card-title"><h3 class="card-label">Hazır Kategoriler ve Hesap Önerileri</h3></div></div><div class="card-body">
+                <p>Fabrika, operasyon ve finansman alt gruplarını sabit/değişken seçenekleriyle oluşturun. Ardından seçilen dönemin hesap önerilerini inceleyip yalnızca seçtiklerinizi onaylayın. Mevcut eşleştirmeler değişmez.</p>
+                <form asp-action="HazirGruplariOlustur" method="post" class="d-inline-block mr-3 mb-2" data-expense-save data-expense-form-key="presets" data-confirm="Eksik hazır gider grupları oluşturulsun mu? Hesaplar otomatik bağlanmaz; mevcut gruplar değiştirilmez.">
+                    <partial name="_PeriodFields" model="s" /><button class="btn btn-light-primary">Hazır Grupları Oluştur</button><div class="expense-form-feedback mt-3" role="status" data-expense-feedback hidden></div>
+                </form>
+                <a asp-action="Oneriler" asp-route-startDate="@s.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@s.EndDate.ToString("yyyy-MM-dd")" class="btn btn-primary mb-2">Hesap Önerilerini İncele</a>
+            </div></div>
+        </section>
+    }
+</div>
+<noscript><style>.expense-tab-panel[hidden] { display: block !important; margin-bottom: 1.5rem; } .expense-tabs { display: none; }</style></noscript>

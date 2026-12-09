@@ -86,6 +86,7 @@ public sealed class AccountingExpenseRuleVM
     public int Id { get; set; }
     public int ExpenseGroupId { get; set; }
     public string AccountCode { get; set; } = "";
+    public string AccountName { get; set; } = "";
     public string GroupName { get; set; } = "";
     public DateTime ValidFrom { get; set; }
     public DateTime? ValidTo { get; set; }

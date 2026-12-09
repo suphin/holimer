@@ -1,0 +1,9 @@
+@model Ekomers.Models.ViewModels.Purchasing.QuotationExcessApprovalVM
+<div class="alert alert-light-warning mb-3" style="grid-column: 1 / -1;">
+    <div class="mb-2">Kalan talep: <strong>@Model.RemainingQuantity.ToString("0.######") @Model.Unit</strong>. Teklif üst sınırı: <strong>@Model.OfferedQuantity.ToString("0.######") @Model.Unit</strong>.</div>
+    <label for="accept-excess-@Model.LineId" class="d-flex align-items-start mb-0">
+        <input id="accept-excess-@Model.LineId" type="checkbox" name="AcceptExcessQuantity" value="true" checked="@Model.Accepted" class="mt-1 mr-2" />
+        <span>Kalan talebi aşan sipariş miktarını onaylıyorum.</span>
+    </label>
+    <small class="d-block mt-2">Fazla miktar onay geçmişine kaydedilir. Talebin onaylı miktarı değiştirilmez.</small>
+</div>

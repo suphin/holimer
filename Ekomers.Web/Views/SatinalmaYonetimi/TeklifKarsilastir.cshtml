@@ -3,6 +3,7 @@
     ViewData["Title"] = "Teklif Karşılaştırma";
     var groups = Model.Lines.GroupBy(x => new { x.PurchaseRequestLineId, x.MaterialCode, x.MaterialName, x.Unit })
         .OrderBy(x => x.Key.MaterialCode).ToList();
+    var failedDecision = ViewData["FailedQuotationDecision"] as Ekomers.Models.ViewModels.Purchasing.QuotationLineDecisionVM;
     var canManageQuotation = User.IsInRole("Admin") || User.HasClaim("Authorize", "SatinalmaTeklifYonet");
 }
 @section CSSection {
@@ -125,6 +126,7 @@
         }
     </style>
 }
+<partial name="_QuotationDecisionFeedback" />
 <div class="card card-custom mb-5">
     <div class="card-header flex-wrap py-3">
         <div class="card-title"><h3 class="card-label">Teklif Karşılaştırma<span class="d-block text-muted pt-2 font-size-sm">Talep: @Model.RequestNumber</span></h3></div>
@@ -160,6 +162,7 @@ else
                         var isBest = bestNetPriceTry.HasValue && offer.NetUnitPriceTry == bestNetPriceTry.Value && offer.Status != PurSupplierQuotationLineStatus.Rejected && offer.Status != PurSupplierQuotationLineStatus.Cancelled && offer.Status != PurSupplierQuotationLineStatus.NotSelected;
                         var isExpired = offer.ValidUntil.HasValue && offer.ValidUntil.Value.Date < DateTime.Today;
                         var selectableQuantity = Math.Min(offer.OfferedQuantity, offer.RemainingRequestQuantity);
+                        var previousInput = failedDecision?.LineId == offer.QuotationLineId && failedDecision.QuotationId == offer.QuotationId ? failedDecision : null;
                         <article class="offer-card @(isBest ? "comparison-best" : "")">
                             <div class="offer-grid">
                                 <section class="offer-section">
@@ -262,13 +265,17 @@ else
                                         <input type="hidden" name="RequestId" value="@Model.RequestId" />
                                         <input type="hidden" name="ReturnToComparison" value="true" />
                                         <input type="hidden" name="Decision" value="@PurQuotationApprovalAction.Approved" />
+                                        @if (offer.OfferedQuantity > offer.RemainingRequestQuantity)
+                                        {
+                                            <partial name="_QuotationExcessApproval" model="@(new Ekomers.Models.ViewModels.Purchasing.QuotationExcessApprovalVM(offer.QuotationLineId, offer.RemainingRequestQuantity, offer.OfferedQuantity, offer.Unit, previousInput?.AcceptExcessQuantity == true))" />
+                                        }
                                         <div class="form-group">
-                                            <label class="small mb-1">Sipariş miktarı</label>
-                                            <input name="ApprovedQuantityInput" value="@selectableQuantity.ToString("0.######", CultureInfo.InvariantCulture)" class="form-control form-control-sm" inputmode="decimal" />
+                                            <label class="small mb-1" for="quantity-@offer.QuotationLineId">Sipariş miktarı</label>
+                                            <input id="quantity-@offer.QuotationLineId" name="ApprovedQuantityInput" value="@(previousInput?.ApprovedQuantityInput ?? selectableQuantity.ToString("0.######", CultureInfo.InvariantCulture))" class="form-control form-control-sm" inputmode="decimal" />
                                         </div>
                                         <div class="form-group">
                                             <label class="small mb-1">Onay notu</label>
-                                            <input name="Note" class="form-control form-control-sm" placeholder="İsteğe bağlı" />
+                                            <input name="Note" value="@previousInput?.Note" maxlength="1000" class="form-control form-control-sm" placeholder="İsteğe bağlı" />
                                         </div>
                                         <div class="form-group">
                                             <label class="small mb-1 approval-submit-label" aria-hidden="true">İşlem</label>

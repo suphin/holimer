@@ -188,10 +188,13 @@ public sealed class QuotationLineDecisionVM
     public int LineId { get; set; }
     public int RequestId { get; set; }
     public bool ReturnToComparison { get; set; }
+    public bool AcceptExcessQuantity { get; set; }
     public PurQuotationApprovalAction Decision { get; set; }
     public string ApprovedQuantityInput { get; set; } = string.Empty;
     public string? Note { get; set; }
 }
+
+public sealed record QuotationExcessApprovalVM(int LineId, decimal RemainingQuantity, decimal OfferedQuantity, string Unit, bool Accepted);
 
 public sealed class QuotationComparisonVM
 {

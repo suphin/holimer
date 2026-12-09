@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Ekomers.Data;
+using Ekomers.Models.Ekomers;
 using Ekomers.Models.Entity.Production;
 using Ekomers.Models.Enums;
 using Ekomers.Models.ViewModels.Production;
@@ -38,6 +40,74 @@ public sealed class FasonHammaddeController(ApplicationDbContext db,FasonStockSe
         var now=DateTime.Now;db.FsnWarehouses.Add(new(){Code="FAS-"+Guid.NewGuid().ToString("N")[..10].ToUpperInvariant(),Name=model.CustomerName+" Fason Deposu",CustomerCode=model.CustomerCode,CustomerName=model.CustomerName,Notes=model.Notes?.Trim(),IsActive=true,IsDelete=false,CreateDate=now,CreateUserID=Actor});
         try{await db.SaveChangesAsync(ct);}catch(DbUpdateException){ModelState.AddModelError("","Firma/depo kaydedilemedi. Firma kodunun daha önce kullanılmadığını kontrol ediniz.");return View(model);}
         TempData["success"]="Firmaya özel fason depo oluşturuldu.";return RedirectToAction(nameof(Depolar));
+    }
+
+    [HttpGet, Authorize(Policy = "FasonHammaddeYonet")]
+    public async Task<IActionResult> DepoDuzenle(int id, CancellationToken ct)
+    {
+        Module();
+        var warehouse = await db.FsnWarehouses.AsNoTracking().FirstOrDefaultAsync(x => x.ID == id && x.IsDelete != true, ct);
+        if (warehouse == null) return NotFound();
+        return View(new FasonWarehouseEditVM
+        {
+            Id = warehouse.ID, WarehouseCode = warehouse.Code, CustomerCode = warehouse.CustomerCode,
+            CustomerName = warehouse.CustomerName, WarehouseName = warehouse.Name, Notes = warehouse.Notes
+        });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = "FasonHammaddeYonet")]
+    public async Task<IActionResult> DepoDuzenle(FasonWarehouseEditVM model, CancellationToken ct)
+    {
+        Module();
+        var warehouse = await db.FsnWarehouses.FirstOrDefaultAsync(x => x.ID == model.Id && x.IsDelete != true, ct);
+        if (warehouse == null) return NotFound();
+        model.WarehouseCode = warehouse.Code;
+        model.CustomerCode = (model.CustomerCode ?? "").Trim().ToUpperInvariant();
+        model.CustomerName = (model.CustomerName ?? "").Trim();
+        model.WarehouseName = (model.WarehouseName ?? "").Trim();
+        if (string.IsNullOrEmpty(model.CustomerCode)) ModelState.AddModelError(nameof(model.CustomerCode), "Firma kodu zorunludur.");
+        if (string.IsNullOrEmpty(model.CustomerName)) ModelState.AddModelError(nameof(model.CustomerName), "Firma unvanı zorunludur.");
+        if (string.IsNullOrEmpty(model.WarehouseName)) ModelState.AddModelError(nameof(model.WarehouseName), "Depo adı zorunludur.");
+        if (await db.FsnWarehouses.AnyAsync(x => x.ID != model.Id && x.CustomerCode == model.CustomerCode, ct))
+            ModelState.AddModelError(nameof(model.CustomerCode), "Bu firma koduna ait başka bir fason depo zaten var.");
+        if (!ModelState.IsValid) return View(model);
+
+        var before = new { warehouse.CustomerCode, warehouse.CustomerName, warehouse.Name, warehouse.Notes };
+        // Keep the automatically generated depot label in step with a corrected company name.
+        if (model.WarehouseName == warehouse.Name && warehouse.Name == warehouse.CustomerName + " Fason Deposu")
+            model.WarehouseName = model.CustomerName + " Fason Deposu";
+        warehouse.CustomerCode = model.CustomerCode;
+        warehouse.CustomerName = model.CustomerName;
+        warehouse.Name = model.WarehouseName;
+        warehouse.Notes = model.Notes?.Trim();
+        warehouse.UpdateDate = DateTime.Now;
+        warehouse.UpdateUserID = Actor;
+        var audit = JsonSerializer.Serialize(new
+        {
+            WarehouseId = warehouse.ID, WarehouseCode = warehouse.Code, Before = before,
+            After = new { warehouse.CustomerCode, warehouse.CustomerName, warehouse.Name, warehouse.Notes }
+        });
+        db.UserActivityLog.Add(new UserActivityLog
+        {
+            DateTime = warehouse.UpdateDate.Value, UserName = Actor.Length > 100 ? Actor[..100] : Actor,
+            ControllerName = nameof(FasonHammaddeController), ActionName = nameof(DepoDuzenle),
+            Info = "Fason firma/depo bilgileri düzeltildi.", Parameters = audit.Length > 4096 ? audit[..4096] : audit
+        });
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", "Kayıt başka bir işlemde değişmiş veya kaldırılmış. Listeyi yenileyip tekrar deneyiniz.");
+            return View(model);
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            ModelState.AddModelError("", "Firma/depo güncellenemedi. Firma kodunun başka bir depoda kullanılmadığını kontrol ediniz.");
+            return View(model);
+        }
+        TempData["success"] = "Firma ve depo bilgileri güncellendi. Stok miktarları ve belge bağlantıları korundu.";
+        return RedirectToAction(nameof(Depolar));
     }
 
     [HttpGet,Authorize(Policy="FasonHammaddeYonet")]

@@ -40,7 +40,22 @@ public sealed partial class SatisKarlilikGiderleriController(ApplicationDbContex
                            orderby rule.AccountCode, rule.ValidFrom descending
                            select new AccountingExpenseRuleVM { Id = rule.ID, AccountCode = rule.AccountCode, GroupName = expenseGroup.Name,
                                ValidFrom = rule.ValidFrom, ValidTo = rule.ValidTo, ExpenseGroupId = expenseGroup.ID }).ToListAsync(ct);
-        return View(new AccountingExpenseManagementVM { Summary = summary, Groups = groups, Rules = rules });
+        // The report period contains only moving accounts. Resolve names for historical/future
+        // rules from the chart of accounts as well, without reading any extra movements.
+        var names = summary.Accounts.GroupBy(x => x.AccountCode.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => x.First().AccountName, StringComparer.OrdinalIgnoreCase);
+        var missing = rules.Select(x => x.AccountCode.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(x => !names.ContainsKey(x)).ToArray();
+        foreach (var codes in missing.Chunk(500))
+        {
+            var accounts = await logoContext.Database.GetDbConnection().QueryAsync<AccountingExpenseAccountVM>(new CommandDefinition(
+                "SELECT LTRIM(RTRIM(CODE)) AS AccountCode, DEFINITION_ AS AccountName FROM dbo.LG_100_EMUHACC WHERE CODE IN @Codes",
+                new { Codes = codes }, commandTimeout: 30, cancellationToken: ct));
+            foreach (var account in accounts) names[account.AccountCode] = account.AccountName;
+        }
+        foreach (var rule in rules) rule.AccountName = names.GetValueOrDefault(rule.AccountCode.Trim()) ?? "";
+        var model = new AccountingExpenseManagementVM { Summary = summary, Groups = groups, Rules = rules };
+        return IsAjaxRequest ? PartialView("_Management", model) : View(model);
     }
 
     [HttpGet]
@@ -59,7 +74,7 @@ public sealed partial class SatisKarlilikGiderleriController(ApplicationDbContex
         var name = input.Name.Trim();
         await using var tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var group = id.HasValue ? await context.RptAccountingExpenseGroups.FirstOrDefaultAsync(x => x.ID == id && x.IsDelete != true, ct) : null;
-        if (id.HasValue && group == null) return NotFound();
+        if (id.HasValue && group == null) return MissingRecord();
         if (await context.RptAccountingExpenseGroups.AnyAsync(x => x.Name == name && x.IsDelete != true && x.ID != (id ?? 0), ct)) return Error("Bu grup adı zaten kullanılıyor.", startDate, endDate);
         if (group != null && (group.Behavior != input.Behavior || group.Stage != input.Stage) && await context.RptAccountingExpenseRules.AnyAsync(x => x.ExpenseGroupId == group.ID && x.IsDelete != true, ct))
             return Error("Kullanılmış grubun türü/aşaması değiştirilemez. Yeni grup açıp yeni tarihli sınıflandırma ekleyiniz.", startDate, endDate);
@@ -69,7 +84,7 @@ public sealed partial class SatisKarlilikGiderleriController(ApplicationDbContex
         group.UpdateDate = DateTime.Now; group.UpdateUserID = Actor;
         if (!await CommitAsync(tx, ct, () => Audit("GiderGrubuKaydet", new { Before = before, After = new { group.ID, group.Name, group.Behavior, group.Stage } })))
             return Error("Grup eşzamanlı değişti veya aynı ad kullanılıyor. Sayfayı yenileyiniz.", startDate, endDate);
-        TempData["success"] = "Gider grubu kaydedildi."; return Back(startDate, endDate);
+        return Saved("Gider grubu kaydedildi.", startDate, endDate);
     }
 
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = ReportPermissions.MuhasebeGiderleriYonet)]
@@ -77,12 +92,12 @@ public sealed partial class SatisKarlilikGiderleriController(ApplicationDbContex
     {
         await using var tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var group = await GroupForUpdate(id, ct);
-        if (group == null) return NotFound();
+        if (group == null) return MissingRecord();
         if (await context.RptAccountingExpenseRules.AnyAsync(x => x.ExpenseGroupId == id && x.IsDelete != true, ct)) return Error("Sınıflandırmada kullanılan grup silinemez.", startDate, endDate);
         group.IsDelete = true; group.IsActive = false; group.DeleteDate = DateTime.Now; group.DeleteUserID = Actor;
         Audit("GiderGrubuSil", new { group.ID, group.Name });
         if (!await CommitAsync(tx, ct)) return Error("Grup başka işlemde kullanıldı. Sayfayı yenileyiniz.", startDate, endDate);
-        TempData["success"] = "Grup arşivlendi; denetim kaydı korunuyor."; return Back(startDate, endDate);
+        return Saved("Grup arşivlendi; denetim kaydı korunuyor.", startDate, endDate);
     }
 
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = ReportPermissions.MuhasebeGiderleriYonet)]
@@ -119,26 +134,25 @@ public sealed partial class SatisKarlilikGiderleriController(ApplicationDbContex
         }
         Audit("GiderHesaplariniBagla", new { Codes = codes, GroupId = group.ID, input.ValidFrom, input.ValidTo });
         if (!await CommitAsync(tx, ct)) return Error("Eşzamanlı sınıflandırma değişikliği algılandı. Sayfayı yenileyip tekrar deneyiniz.", startDate, endDate);
-        TempData["success"] = $"{codes.Count} hesap bağlandı. Önceki açık dönemler yeni başlangıçtan önce kapatıldı.";
-        return Back(startDate, endDate);
+        return Saved($"{codes.Count} hesap bağlandı. Önceki açık dönemler yeni başlangıçtan önce kapatıldı.", startDate, endDate);
     }
 
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = ReportPermissions.MuhasebeGiderleriYonet)]
     public async Task<IActionResult> KuralDuzenle(int id, int expenseGroupId, DateTime validFrom, DateTime? validTo, DateTime startDate, DateTime endDate, CancellationToken ct)
     {
-        if (!ValidDates(validFrom, validTo)) return Error("Tarih aralığı geçersiz.", startDate, endDate);
+        if (!ModelState.IsValid || !ValidDates(validFrom, validTo)) return Error("Tarih aralığı veya grup seçimi geçersiz.", startDate, endDate);
         await using var tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var group = await GroupForUpdate(expenseGroupId, ct);
         var rule = await context.RptAccountingExpenseRules.FirstOrDefaultAsync(x => x.ID == id && x.FirmNumber == 100 && x.IsDelete != true, ct);
-        if (rule == null || group == null) return NotFound();
-        if (!AccountingExpenseService.CanMap(rule.AccountCode)) return BadRequest();
+        if (rule == null || group == null) return MissingRecord();
+        if (!AccountingExpenseService.CanMap(rule.AccountCode)) return Error("Bu hesap sınıflandırma için korunuyor.", startDate, endDate);
         if (await context.RptAccountingExpenseRules.AnyAsync(x => x.ID != id && x.FirmNumber == 100 && x.AccountCode == rule.AccountCode && x.IsDelete != true &&
             (validTo == null || x.ValidFrom <= validTo) && (x.ValidTo == null || x.ValidTo >= validFrom.Date), ct)) return Error("Bu hesapta tarih aralığı başka kuralla çakışıyor.", startDate, endDate);
         var before = new { rule.ExpenseGroupId, rule.ValidFrom, rule.ValidTo };
         rule.ExpenseGroupId = expenseGroupId; rule.ValidFrom = validFrom.Date; rule.ValidTo = validTo?.Date; rule.UpdateDate = DateTime.Now; rule.UpdateUserID = Actor;
         Audit("GiderKuraliDuzenle", new { rule.ID, rule.AccountCode, Before = before, After = new { rule.ExpenseGroupId, rule.ValidFrom, rule.ValidTo } });
         if (!await CommitAsync(tx, ct)) return Error("Eşzamanlı kural değişikliği algılandı. Sayfayı yenileyiniz.", startDate, endDate);
-        TempData["success"] = "Kural güncellendi. Geçmiş raporlar yeni tarih aralığına göre hesaplanır."; return Back(startDate, endDate);
+        return Saved("Kural güncellendi. Geçmiş raporlar yeni tarih aralığına göre hesaplanır.", startDate, endDate);
     }
 
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = ReportPermissions.MuhasebeGiderleriYonet)]
@@ -146,11 +160,11 @@ public sealed partial class SatisKarlilikGiderleriController(ApplicationDbContex
     {
         await using var tx = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var rule = await context.RptAccountingExpenseRules.FirstOrDefaultAsync(x => x.ID == id && x.FirmNumber == 100 && x.IsDelete != true, ct);
-        if (rule == null) return NotFound();
+        if (rule == null) return MissingRecord();
         rule.IsDelete = true; rule.IsActive = false; rule.DeleteDate = DateTime.Now; rule.DeleteUserID = Actor;
         Audit("GiderKuraliSil", new { rule.ID, rule.AccountCode, rule.ExpenseGroupId, rule.ValidFrom, rule.ValidTo });
         if (!await CommitAsync(tx, ct)) return Error("Eşzamanlı kural değişikliği algılandı. Sayfayı yenileyiniz.", startDate, endDate);
-        TempData["success"] = "Kural arşivlendi; tutarlar silinmedi. Eşleşmeyen dönemler sınıflandırma bekleyecek."; return Back(startDate, endDate);
+        return Saved("Kural arşivlendi; tutarlar silinmedi. Eşleşmeyen dönemler sınıflandırma bekleyecek.", startDate, endDate);
     }
 
     private async Task<RptAccountingExpenseGroup?> GroupForUpdate(int id, CancellationToken ct)
@@ -176,5 +190,21 @@ public sealed partial class SatisKarlilikGiderleriController(ApplicationDbContex
     private void Audit(string action, object data) { var json = JsonSerializer.Serialize(data); context.UserActivityLog.Add(new UserActivityLog { DateTime = DateTime.Now, UserName = Actor.Length > 100 ? Actor[..100] : Actor, ControllerName = nameof(SatisKarlilikGiderleriController), ActionName = action, Info = "AccountingExpenseConfiguration", Parameters = json.Length > 4096 ? json[..4096] : json }); }
     private static bool ValidDates(DateTime from, DateTime? to) => from.Date >= new DateTime(1900, 1, 1) && from.Date < DateTime.MaxValue.Date && (!to.HasValue || to.Value.Date >= from.Date && to.Value.Date < DateTime.MaxValue.Date);
     private IActionResult Back(DateTime start, DateTime end) => RedirectToAction(nameof(Index), new { startDate = start == default ? (DateTime?)null : start, endDate = end == default ? (DateTime?)null : end });
-    private IActionResult Error(string message, DateTime start, DateTime end) { context.ChangeTracker.Clear(); TempData["error"] = message; return Back(start, end); }
+    private bool IsAjaxRequest => string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+    private IActionResult Saved(string message, DateTime start, DateTime end)
+    {
+        if (IsAjaxRequest) return Json(new { success = true, message });
+        TempData["success"] = message;
+        return Back(start, end);
+    }
+    private IActionResult MissingRecord() => IsAjaxRequest
+        ? NotFound(new { success = false, message = "Kayıt bulunamadı veya başka bir işlemde arşivlendi. Görünümü yenileyiniz." })
+        : NotFound();
+    private IActionResult Error(string message, DateTime start, DateTime end)
+    {
+        context.ChangeTracker.Clear();
+        if (IsAjaxRequest) return BadRequest(new { success = false, message });
+        TempData["error"] = message;
+        return Back(start, end);
+    }
 }

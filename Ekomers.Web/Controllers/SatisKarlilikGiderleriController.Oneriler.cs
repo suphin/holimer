@@ -53,7 +53,9 @@ public sealed partial class SatisKarlilikGiderleriController
                 Audit("HazirGiderGruplariOlustur", new { Created = created.Count, Adopted = adopted.Count, Conflicts = conflicts });
             }))
                 return Error("Gruplar başka bir işlemde değişti. Sayfayı yenileyip tekrar deneyiniz.", startDate, endDate);
-            TempData["success"] = $"{created.Count} hazır grup oluşturuldu; {adopted.Count} mevcut grup şablona bağlandı. Mevcut adlar, türler ve hesap kuralları değiştirilmedi. {conflicts} uyumsuz/pasif grup inceleme bekliyor.";
+            var message = $"{created.Count} hazır grup oluşturuldu; {adopted.Count} mevcut grup şablona bağlandı. Mevcut adlar, türler ve hesap kuralları değiştirilmedi. {conflicts} uyumsuz/pasif grup inceleme bekliyor.";
+            if (IsAjaxRequest) return Saved(message, startDate, endDate);
+            TempData["success"] = message;
             return RedirectToAction(nameof(Oneriler), new { startDate, endDate });
         }
         catch (SqlException ex) when (ex.Number is 1205 or 2601 or 2627)

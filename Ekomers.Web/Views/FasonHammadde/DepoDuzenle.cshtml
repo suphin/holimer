@@ -1,0 +1,25 @@
+@model Ekomers.Models.ViewModels.Production.FasonWarehouseEditVM
+@{ ViewData["Title"] = "Fason Firma / Depo Bilgilerini Değiştir"; }
+<partial name="_Navigation" />
+<div class="card card-custom">
+    <div class="card-header">
+        <div class="card-title"><h3 class="card-label">Fason Firma / Depo Bilgilerini Değiştir<span class="d-block text-muted pt-2 font-size-sm">@Model.WarehouseCode</span></h3></div>
+        <div class="card-toolbar"><a asp-action="Depolar" class="btn btn-sm btn-light">Firmalar / Depolara Dön</a></div>
+    </div>
+    <form asp-action="DepoDuzenle" method="post">
+        <input asp-for="Id" type="hidden" />
+        <div class="card-body">
+            <div asp-validation-summary="All" class="text-danger mb-4" role="alert"></div>
+            <div class="alert alert-light-info">Bu düzeltme, bu depoya bağlı belgelerde, firma stoklarında ve hareket geçmişinde de görünür. Stok miktarları, lotlar ve belge bağlantıları korunur.</div>
+            <div class="row">
+                <div class="col-md-4 form-group"><label for="fasonWarehouseCode">Depo Kodu</label><input id="fasonWarehouseCode" value="@Model.WarehouseCode" class="form-control" readonly /></div>
+                <div class="col-md-8 form-group"><label asp-for="WarehouseName"></label><input asp-for="WarehouseName" class="form-control" maxlength="300" required /><span asp-validation-for="WarehouseName" class="text-danger"></span><small class="form-text text-muted">Otomatik oluşturulan depo adını ayrıca değiştirmezseniz yeni firma unvanına göre güncellenir.</small></div>
+                <div class="col-md-4 form-group"><label asp-for="CustomerCode"></label><input asp-for="CustomerCode" class="form-control" maxlength="50" required /><span asp-validation-for="CustomerCode" class="text-danger"></span></div>
+                <div class="col-md-8 form-group"><label asp-for="CustomerName"></label><input asp-for="CustomerName" class="form-control" maxlength="250" required /><span asp-validation-for="CustomerName" class="text-danger"></span></div>
+                <div class="col-12 form-group"><label asp-for="Notes"></label><textarea asp-for="Notes" class="form-control" maxlength="500" rows="3"></textarea><span asp-validation-for="Notes" class="text-danger"></span></div>
+            </div>
+            <div class="text-muted">Değişiklik kullanıcı ve tarih bilgisiyle denetim kaydına yazılır.</div>
+        </div>
+        <div class="card-footer d-flex justify-content-between"><a asp-action="Depolar" class="btn btn-light">Vazgeç</a><button type="submit" class="btn btn-primary">Değişiklikleri Kaydet</button></div>
+    </form>
+</div>

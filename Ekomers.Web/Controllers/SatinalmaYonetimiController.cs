@@ -989,6 +989,7 @@ public sealed partial class SatinalmaYonetimiController : Controller
             line.AlreadyOrderedQuantity = ordered.GetValueOrDefault(line.PurchaseRequestLineId);
             line.RemainingRequestQuantity = Math.Max(0, line.RequestApprovedQuantity - line.AlreadyOrderedQuantity);
         }
+        RestoreQuotationDecisionInput(requestId);
         return View(model);
     }
 
@@ -1023,6 +1024,7 @@ public sealed partial class SatinalmaYonetimiController : Controller
         var model = await BuildQuotationDetailAsync(id, ct);
         if (model == null) return NotFound();
         await ResolveQuotationApprovalNamesAsync(model, ct);
+        RestoreQuotationDecisionInput(model.RequestId, model.Id);
         return View(model);
     }
 
@@ -1035,40 +1037,48 @@ public sealed partial class SatinalmaYonetimiController : Controller
         if (line == null) return NotFound();
         if (line.Status != PurSupplierQuotationLineStatus.PendingApproval)
         {
-            TempData["error"] = "Yalnızca onay bekleyen teklif satırları değerlendirilebilir.";
-            return RedirectAfterQuotationDecision(input);
+            return RejectQuotationDecision(input, "Yalnızca onay bekleyen teklif satırları değerlendirilebilir.");
         }
         if (input.Decision != PurQuotationApprovalAction.Approved && input.Decision != PurQuotationApprovalAction.Rejected)
         {
-            TempData["error"] = "Geçersiz onay kararı.";
-            return RedirectAfterQuotationDecision(input);
+            return RejectQuotationDecision(input, "Geçersiz onay kararı.");
         }
         if (input.Decision == PurQuotationApprovalAction.Rejected && string.IsNullOrWhiteSpace(input.Note))
         {
-            TempData["error"] = "Reddedilen teklif satırı için açıklama zorunludur.";
-            return RedirectAfterQuotationDecision(input);
+            return RejectQuotationDecision(input, "Reddedilen teklif satırı için açıklama zorunludur.");
         }
         var quotation = await _context.PurSupplierQuotations.FirstAsync(x => x.ID == input.QuotationId, ct);
         if (input.Decision == PurQuotationApprovalAction.Approved && quotation.ValidUntil.HasValue && quotation.ValidUntil.Value.Date < DateTime.Today)
         {
-            TempData["error"] = "Geçerlilik tarihi dolmuş teklif onaylanamaz. Teklifin güncellenmesi gerekir.";
-            return RedirectAfterQuotationDecision(input);
+            return RejectQuotationDecision(input, "Geçerlilik tarihi dolmuş teklif onaylanamaz. Teklifin güncellenmesi gerekir.");
         }
         decimal approvedQuantity = 0;
         if (input.Decision == PurQuotationApprovalAction.Approved && (!TryParseDecimal(input.ApprovedQuantityInput, out approvedQuantity) || approvedQuantity <= 0 || approvedQuantity > line.OfferedQuantity))
         {
-            TempData["error"] = "Onay miktarı sıfırdan büyük ve teklif edilen miktardan fazla olmamalıdır.";
-            return RedirectAfterQuotationDecision(input);
+            return RejectQuotationDecision(input, "Onay miktarı sıfırdan büyük ve teklif edilen miktardan fazla olmamalıdır.");
         }
         var requestLine = await _context.PurPurchaseRequestLines.FirstAsync(x => x.ID == line.PurchaseRequestLineId, ct);
         var alreadyOrdered = await _context.PurPurchaseOrderLines.AsNoTracking()
             .Where(x => x.PurchaseRequestLineId == requestLine.ID && x.IsDelete != true && x.Status != PurPurchaseOrderLineStatus.Cancelled)
             .SumAsync(x => (decimal?)x.OrderedQuantity, ct) ?? 0;
-        if (input.Decision == PurQuotationApprovalAction.Approved && approvedQuantity > requestLine.ApprovedQuantity - alreadyOrdered)
+        var remainingQuantity = Math.Max(0, requestLine.ApprovedQuantity - alreadyOrdered);
+        var isExcessApproval = input.Decision == PurQuotationApprovalAction.Approved && approvedQuantity > remainingQuantity;
+        if (input.Decision == PurQuotationApprovalAction.Approved && remainingQuantity <= 0)
+            return RejectQuotationDecision(input, "Bu talep satırının kalan sipariş ihtiyacı yok. Güncel siparişleri kontrol ediniz.");
+        if (isExcessApproval && !input.AcceptExcessQuantity)
+            return RejectQuotationDecision(input, $"Kalan talep miktarı {remainingQuantity:0.######}. Daha fazla sipariş için ‘Kalan talebi aşan sipariş miktarını onaylıyorum’ seçeneğini işaretleyiniz. Üst sınır teklif miktarıdır ({line.OfferedQuantity:0.######}).");
+
+        var decisionNote = Clean(input.Note);
+        if (isExcessApproval)
         {
-            TempData["error"] = $"Kalan talep miktarı {Math.Max(0, requestLine.ApprovedQuantity - alreadyOrdered):0.######}. Bu miktar aşılamaz.";
-            return RedirectAfterQuotationDecision(input);
+            var unitName = await _context.PrdUnits.AsNoTracking().Where(x => x.ID == line.UnitId).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? string.Empty;
+            var tr = CultureInfo.GetCultureInfo("tr-TR");
+            string Amount(decimal value) => value.ToString("0.######", tr);
+            var excessNote = $"Talep üstü sipariş açıkça onaylandı. Onaylı talep: {Amount(requestLine.ApprovedQuantity)}; önceki sipariş: {Amount(alreadyOrdered)}; kalan: {Amount(remainingQuantity)}; bu sipariş: {Amount(approvedQuantity)}; fazla: {Amount(approvedQuantity - remainingQuantity)} {unitName}.";
+            decisionNote = decisionNote == null ? excessNote : excessNote + " Açıklama: " + decisionNote;
         }
+        if (decisionNote?.Length > 1000)
+            return RejectQuotationDecision(input, "Karar açıklaması, varsa talep üstü onay bilgileriyle birlikte 1000 karakteri geçemez. Açıklamayı kısaltınız.");
 
         var now = DateTime.Now;
         var previous = line.Status;
@@ -1172,10 +1182,10 @@ public sealed partial class SatinalmaYonetimiController : Controller
             orderLine.UpdateUserID = CurrentUser;
             await _context.SaveChangesAsync(ct);
             await RecalculatePurchaseOrderTotalsAsync(order.ID, now, CurrentUser, ct);
-            await QueueQuotationApprovalEmailsAsync(quotation, order, orderLine, input.Note, now, ct);
+            await QueueQuotationApprovalEmailsAsync(quotation, order, orderLine, decisionNote, now, ct);
         }
-        line.ApprovedDate = now; line.ApprovedUserId = CurrentUser; line.ApprovalNote = Clean(input.Note); line.UpdateDate = now; line.UpdateUserID = CurrentUser;
-        _context.PurQuotationApprovalHistories.Add(CreateQuotationHistory(quotation.ID, line, input.Decision, previous, line.Status, previousQuantity, input.Note, now, CurrentUser));
+        line.ApprovedDate = now; line.ApprovedUserId = CurrentUser; line.ApprovalNote = decisionNote; line.UpdateDate = now; line.UpdateUserID = CurrentUser;
+        _context.PurQuotationApprovalHistories.Add(CreateQuotationHistory(quotation.ID, line, input.Decision, previous, line.Status, previousQuantity, decisionNote, now, CurrentUser));
         await _context.SaveChangesAsync(ct);
         var reconciledQuotationIds = await ReconcileQuotationAlternativesAsync(requestLine.PurchaseRequestId, now, CurrentUser, ct);
         foreach (var reconciledQuotationId in reconciledQuotationIds) affectedQuotationIds.Add(reconciledQuotationId);
@@ -2958,6 +2968,25 @@ public sealed partial class SatinalmaYonetimiController : Controller
     private bool CanEditQuotation(PurSupplierQuotation quotation) => IsAdmin || User.HasClaim("Authorize", "SatinalmaTeklifYonet");
     private bool CanSubmitRequest(PurPurchaseRequest request) => IsAdmin || string.Equals(request.RequestedUserId, CurrentUser, StringComparison.OrdinalIgnoreCase);
     private bool CanSubmitQuotation(PurSupplierQuotation quotation) => IsAdmin || string.Equals(quotation.CreateUserID, CurrentUser, StringComparison.OrdinalIgnoreCase);
+    private IActionResult RejectQuotationDecision(QuotationLineDecisionVM input, string message)
+    {
+        TempData["error"] = message;
+        TempData["QuotationDecisionInput"] = System.Text.Json.JsonSerializer.Serialize(input);
+        return RedirectAfterQuotationDecision(input);
+    }
+
+    private void RestoreQuotationDecisionInput(int requestId, int? quotationId = null)
+    {
+        if (TempData["QuotationDecisionInput"] is not string savedInput) return;
+        try
+        {
+            var input = System.Text.Json.JsonSerializer.Deserialize<QuotationLineDecisionVM>(savedInput);
+            if (input != null && (quotationId.HasValue ? input.QuotationId == quotationId.Value : input.ReturnToComparison && input.RequestId == requestId))
+                ViewData["FailedQuotationDecision"] = input;
+        }
+        catch (System.Text.Json.JsonException) { }
+    }
+
     private IActionResult RedirectAfterQuotationDecision(QuotationLineDecisionVM input) =>
         input.ReturnToComparison && input.RequestId > 0
             ? RedirectToAction(nameof(TeklifKarsilastir), new { requestId = input.RequestId })

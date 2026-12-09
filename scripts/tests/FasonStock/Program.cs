@@ -21,6 +21,7 @@ using Microsoft.EntityFrameworkCore.SqlServer.Design.Internal;
 
 static void Check(bool value,string message){if(!value)throw new Exception("FAIL "+message);Console.WriteLine("PASS "+message);}
 static async Task Reject(Func<Task> action,string message){try{await action();}catch(InvalidOperationException){Check(true,message);return;}throw new Exception("FAIL "+message);}
+if(args.Contains("--warehouse-edit")) { await FasonWarehouseEditTests.Run(args.Contains("--preview")); return; }
 if(args.Contains("--scaffold"))
 {
     using var design=new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlServer("Server=(localdb)\\MSSQLLocalDB;Database=FasonDesignOnly_DoNotCreate;Integrated Security=true;TrustServerCertificate=true").Options);
@@ -94,9 +95,9 @@ sealed class FasonContext(DbContextOptions<ApplicationDbContext> options):Applic
 {
     protected override void OnModelCreating(ModelBuilder b)
     {
-        var keep=new[]{typeof(FsnWarehouse),typeof(FsnReceipt),typeof(FsnReceiptLine),typeof(FsnStockMovement),typeof(PrdUnit),typeof(PrdUnitConversion),typeof(PrdMaterial),typeof(PrdWarehouse),typeof(PrdStockLot),typeof(PrdStockMovement),typeof(PrdStockReservation)};
+        var keep=new[]{typeof(FsnWarehouse),typeof(FsnReceipt),typeof(FsnReceiptLine),typeof(FsnStockMovement),typeof(PrdUnit),typeof(PrdUnitConversion),typeof(PrdMaterial),typeof(PrdWarehouse),typeof(PrdStockLot),typeof(PrdStockMovement),typeof(PrdStockReservation),typeof(Ekomers.Models.Ekomers.UserActivityLog)};
         foreach(var t in b.Model.GetEntityTypes().Select(x=>x.ClrType).Where(x=>!keep.Contains(x)).ToList())b.Ignore(t);
-        foreach(var t in keep){b.Entity(t).HasBaseType((Type?)null);b.Entity(t).ToTable(t.Name);b.Entity(t).HasKey("ID");}
+        foreach(var t in keep){b.Entity(t).HasBaseType((Type?)null);b.Entity(t).ToTable(t.Name);b.Entity(t).HasKey(t==typeof(Ekomers.Models.Ekomers.UserActivityLog)?"Id":"ID");}
         foreach(var p in b.Model.GetEntityTypes().SelectMany(x=>x.GetProperties()).Where(x=>x.ClrType==typeof(decimal)||x.ClrType==typeof(decimal?))){p.SetPrecision(18);p.SetScale(6);}
         FasonStockModel.Configure(b);
     }

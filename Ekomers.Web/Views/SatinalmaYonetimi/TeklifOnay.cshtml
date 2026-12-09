@@ -1,7 +1,9 @@
 @model Ekomers.Models.ViewModels.Purchasing.SupplierQuotationDetailVM
 @{
     ViewData["Title"] = "Teklif Satır Onayı";
+    var failedDecision = ViewData["FailedQuotationDecision"] as Ekomers.Models.ViewModels.Purchasing.QuotationLineDecisionVM;
 }
+<partial name="_QuotationDecisionFeedback" />
 <div class="card card-custom mb-5">
     <div class="card-header flex-wrap py-3">
         <div class="card-title">
@@ -53,6 +55,7 @@
 
 @foreach (var line in Model.Lines)
 {
+    var previousInput = failedDecision?.LineId == line.Id && failedDecision.QuotationId == Model.Id ? failedDecision : null;
     var isApproved = line.Status is PurSupplierQuotationLineStatus.Approved or PurSupplierQuotationLineStatus.Ordered;
     <div class="card card-custom mb-4">
         <div class="card-header">
@@ -120,14 +123,19 @@
                 <form asp-action="TeklifSatirKarari" method="post">
                     <input type="hidden" name="QuotationId" value="@Model.Id" />
                     <input type="hidden" name="LineId" value="@line.Id" />
+                    <input type="hidden" name="RequestId" value="@Model.RequestId" />
+                    @if (line.RemainingRequestQuantity > 0 && line.OfferedQuantity > line.RemainingRequestQuantity)
+                    {
+                        <partial name="_QuotationExcessApproval" model="@(new Ekomers.Models.ViewModels.Purchasing.QuotationExcessApprovalVM(line.Id, line.RemainingRequestQuantity, line.OfferedQuantity, line.Unit, previousInput?.AcceptExcessQuantity == true))" />
+                    }
                     <div class="row align-items-end">
                         <div class="col-md-3 form-group">
                             <label for="quantity-@line.Id">Onaylanacak Miktar</label>
-                            <input id="quantity-@line.Id" name="ApprovedQuantityInput" value="@Math.Min(line.OfferedQuantity, line.RemainingRequestQuantity).ToString("0.######", CultureInfo.InvariantCulture)" class="form-control" inputmode="decimal" />
+                            <input id="quantity-@line.Id" name="ApprovedQuantityInput" value="@(previousInput?.ApprovedQuantityInput ?? Math.Min(line.OfferedQuantity, line.RemainingRequestQuantity).ToString("0.######", CultureInfo.InvariantCulture))" class="form-control" inputmode="decimal" />
                         </div>
                         <div class="col-md form-group">
                             <label for="note-@line.Id">Karar Açıklaması <small>(ret için zorunlu)</small></label>
-                            <input id="note-@line.Id" name="Note" class="form-control" />
+                            <input id="note-@line.Id" name="Note" value="@previousInput?.Note" maxlength="1000" class="form-control" />
                         </div>
                         <div class="col-md-auto form-group text-right">
                             <button name="Decision" value="@PurQuotationApprovalAction.Rejected" class="btn btn-light-danger mr-2" onclick="return confirm('Bu teklif satırı reddedilsin mi?');">Reddet</button>

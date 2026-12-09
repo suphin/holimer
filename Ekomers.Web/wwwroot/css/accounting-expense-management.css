@@ -1,0 +1,20 @@
+#expenseManagement [hidden] { display: none !important; }
+#expenseManagement .expense-tabs { display: flex; gap: .5rem; overflow-x: auto; padding: .65rem; background: #fff; border: 1px solid #e2eae6; border-radius: .85rem; }
+#expenseManagement .expense-tab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .6rem; padding: .85rem 1.15rem; border: 0; border-radius: .65rem; background: transparent; color: #52665e; font-weight: 600; cursor: pointer; }
+#expenseManagement .expense-tab:hover { background: #f1f7f4; }
+#expenseManagement .expense-tab.active { background: #245b46; color: #fff; }
+#expenseManagement .expense-tab span { padding: .15rem .5rem; border-radius: 1rem; background: rgba(127,153,140,.14); font-size: .85em; }
+#expenseManagement .expense-tab.active span { background: rgba(255,255,255,.18); }
+#expenseManagement .expense-tab:focus-visible { outline: 3px solid #56ad8b; outline-offset: 2px; }
+#expenseManagement .expense-summary { padding: 1.15rem; height: 100%; background: #f7faf8; border: 1px solid #e5ede8; border-radius: .65rem; }
+#expenseManagement .expense-summary strong { display: block; margin-top: .6rem; font-size: 1.1rem; }
+#expenseManagement .expense-edit-row { background: #fff; }
+#expenseManagement .expense-edit-row .form-group { margin-bottom: .85rem; }
+#expenseManagement .expense-account-name { min-width: 190px; overflow-wrap: anywhere; }
+#expenseManagement .expense-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+#expenseManagement .expense-actions .btn { margin: 0 !important; white-space: nowrap; }
+#expenseManagement .expense-form-feedback { padding: .75rem 1rem; border-radius: .5rem; }
+#expenseManagement .expense-page-notice { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 1050; max-width: min(650px, calc(100vw - 3rem)); margin: 0; box-shadow: 0 8px 30px rgba(30,55,42,.16); }
+#expenseManagement [aria-busy="true"] { opacity: .75; }
+#expenseManagement .select2-container { max-width: 100%; }
+@media (max-width: 767px) { #expenseManagement .expense-tab { padding: .75rem .85rem; } #expenseManagement .expense-page-notice { right: 1rem; bottom: 1rem; max-width: calc(100vw - 2rem); } }
